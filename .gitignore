@@ -1,0 +1,25 @@
+node_modules
+dist
+dist-ssr
+*.local
+*.log
+.loop-logs/
+.env
+.env.*
+!.env.example
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+
+# Generated geodata — rebuilt from pinned scripts, never committed
+*.osm.pbf
+*.pmtiles
+routing/data/
+pipeline/.cache/
+
+# Throwaway worktrees and QA artifacts
+.claude/worktrees/
+scripts/qa/out/

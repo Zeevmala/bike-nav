@@ -1,0 +1,58 @@
+# CLAUDE.md — operating rules (read every run)
+
+Bicycle navigation map that has to beat Google Maps bike directions, launching in
+Tel Aviv-Yafo. OSM data, MapLibre GL client, self-hosted Valhalla routing with our own
+cost tuning, and every route explains itself.
+
+Anchor files: [VISION.md](VISION.md) north star · [docs/architecture.md](docs/architecture.md)
+locked decisions · [specs/TODO.md](specs/TODO.md) work queue + loop contract ·
+[PROMPT.md](PROMPT.md) per-tick iteration prompt · [PROJECT_STATE.md](PROJECT_STATE.md)
+sprint history / PM log.
+
+## Stack
+
+React 19 + TypeScript (strict) + Vite · MapLibre GL JS 5 · Zustand · Vitest ·
+Valhalla (Docker, bicycle costing) · OSM via Geofabrik `israel-and-palestine` extract ·
+Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
+
+## Commands
+
+| Command | Role |
+|---|---|
+| `npm run verify` | **The verifier** — `eslint .` → `vitest run` → `tsc -b && vite build`; exit 0 = green |
+| `npm run dev` | Vite dev server (http://localhost:5173) |
+| `npm test` | Unit tests only |
+
+Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
+must be added to this table in the same commit that creates them.
+
+CI: `.github/workflows/ci.yml` runs `npm run verify` on every push and PR.
+
+## Invariants (violations are P0)
+
+- **Routing correctness beats routing speed.** A route that sends a bike onto a motorway,
+  against a one-way without `oneway:bicycle=no`, or through `access=no`/`bicycle=no` is a P0
+  bug, not a tuning issue. Once the golden-route gate exists, it must pass on every change
+  that touches routing, costing, or the graph build.
+- **Every route explains itself.** A route shown to a rider carries per-segment reasons
+  (infrastructure type, surface, grade, traffic exposure). No opaque "fastest" line.
+- **Coordinates:** EPSG:4326, GeoJSON axis order `[lng, lat]` everywhere in the app and API.
+  Israeli municipal data arrives in ITM (EPSG:2039); reproject explicitly in the pipeline,
+  never in the client, and never guess a CRS from coordinate ranges.
+- **Licensing:** OSM data is ODbL. "© OpenStreetMap contributors" stays visible on the map.
+  User-generated data (saved routes, reports) lives in a separate store and is never merged
+  into an OSM-derived database (share-alike would attach to it).
+- **No secrets in the client.** No API keys in `src/**` or `index.html`; no paid basemap
+  that needs one.
+- **Hebrew first-class:** the RTL text plugin is registered before any map renders; labels
+  prefer `name:he`, fall back to `name`, with `name:en` available.
+- **Generated data is never committed:** OSM extracts, Valhalla tiles, PMTiles are rebuilt
+  from pinned scripts and gitignored. Record the extract date with every build.
+
+## Conventions
+
+- Conventional commits. Autonomous work lands on `loop/auto` behind a PR; never push to `main`.
+- Functional React components + hooks; Zustand for state.
+- Pure logic (costing, geometry, parsing) goes in `src/lib/**` with Vitest tests next to it.
+- Progress is marked only in `specs/TODO.md` (`[x]` / `BLOCKED:`); sprint-level summaries
+  go to `PROJECT_STATE.md`. The agent forgets — the repo doesn't.

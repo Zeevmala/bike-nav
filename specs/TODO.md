@@ -1,0 +1,86 @@
+# TODO — work queue (the loop's spine)
+
+> State lives here, not in any conversation: one queue item = one loop tick = one commit.
+> Item format: lines starting `- [ ]` are queued, `- [x]` done; a stuck item gets a line
+> starting `BLOCKED:` under **Blocked** below (that exact line-start is the runner's halt
+> sentinel — never start a prose line with it).
+
+## Loop contract
+
+```
+TRIGGER : Routine "bike-nav factory tick" (PR-gated, fresh session; not yet scheduled) |
+          manual `pwsh ./Invoke-RalphLoop.ps1` (ralph) | `/loop` tick (.claude/loop.md)
+SCOPE   : this repo only, branch loop/auto in a dedicated worktree — never the main checkout;
+          src/**, routing/**, pipeline/**, scripts/**, docs/**, specs/**, index.html
+ACTION  : take the FIRST unchecked item below → implement exactly that item → verify
+VERIFY  : `npm run verify` exit 0 (eslint + vitest + tsc -b + vite build);
+          routing/costing touched → golden-route gate (once it exists) must pass
+BUDGET  : ≤ 12 iterations/run · 1 item/tick · ≤ 3 sub-agents/tick
+STOP    : queue empty | blocked sentinel present | no-progress ×3 (HEAD + dirty-tree hash)
+REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJECT_STATE.md
+```
+
+## Queue
+
+- [ ] Render smoke gate: `npm run qa:smoke` — Playwright (`playwright-core`) builds/serves
+      `vite preview`, loads the app, waits for the MapLibre `load` event (expose it via a
+      `window.__map` dev oracle), fails on any console error or page error, saves a
+      screenshot to `scripts/qa/out/`. Add it as a CI step. Accept: passes on `main`, fails
+      when `PROTOTYPE_STYLE` is pointed at a 404; `npm run verify` green.
+- [ ] Local Valhalla stack: `routing/docker-compose.yml` (official `ghcr.io/valhalla/valhalla`
+      image or gis-ops scripted image) + `routing/build.sh` that downloads the Geofabrik
+      `israel-and-palestine` extract at a pinned date, builds bicycle tiles with elevation,
+      and records the extract date in `routing/BUILD_INFO`. `routing/data/` gitignored.
+      Accept: `curl` to `/route` with `costing=bicycle` from Habima (34.7799, 32.0727) to
+      Tel Aviv University (34.8044, 32.1133) returns a route; README section documents it.
+- [ ] Golden-route gate: `specs/golden-routes.json` with ≥ 10 Tel Aviv O/D pairs and
+      expected properties per pair (max distance, must-not-use way classes such as
+      motorway/trunk, must-not-contain `bicycle=no`, and where known a street the route must
+      use, e.g. the Rothschild Blvd bike path). `npm run verify:routes` queries the local
+      Valhalla with `/route` + `/trace_attributes` and asserts each. Accept: all pass on the
+      default bicycle costing, or failures are listed as findings in PROJECT_STATE.md; a
+      deliberately bad request (`use_roads: 1`, motorway allowed) is caught; documented in
+      CLAUDE.md commands.
+- [ ] A→B routing in the app: tap to set origin and destination, request Valhalla
+      `bicycle` costing (URL from `VITE_ROUTING_URL`, default `http://localhost:8002`),
+      draw the route, show distance and time. Pure request/decoding logic (polyline6 decode,
+      request builder) in `src/lib/routing.ts` with tests. Accept: Habima → TAU route draws
+      in dev; decode test against a known polyline; `npm run verify` green.
+- [ ] Explainable route v0: call `/trace_attributes` on the returned shape, colour route
+      segments by infrastructure (dedicated cycleway / painted lane / shared quiet street /
+      shared busy road) and show a breakdown bar (% of distance per class) + surface and
+      climb summary. Classification logic in `src/lib/explain.ts` with tests. Accept:
+      breakdown sums to 100% ± 0.5%; Rothschild segment classified as dedicated; tests green.
+- [ ] Cost profile v0: named profile in `src/lib/profile.ts` mapping our rider preferences
+      to Valhalla bicycle costing options (`bicycle_type`, `use_roads`, `use_hills`,
+      `avoid_bad_surfaces`, `cycling_speed`). Tune against the golden set; record the
+      before/after share of dedicated infrastructure and extra distance in PROJECT_STATE.md.
+      Accept: golden gate passes; dedicated-infra share rises vs default with ≤ 10% extra
+      distance on the set.
+- [ ] Own basemap: `pipeline/build_tiles.sh` runs Planetiler (OpenMapTiles profile) on the
+      same pinned extract clipped to the launch bbox → `basemap.pmtiles`; app loads it via
+      the `pmtiles` protocol with a style that emphasises bike infrastructure. Output
+      gitignored. Accept: file size recorded; app renders it with 0 console errors under
+      `qa:smoke`; OpenFreeMap kept only as a dev fallback flag.
+
+## Backlog (needs breakdown before queueing)
+
+- Hosting/deploy decision (static app host + Valhalla server; budget and region).
+- Hebrew/English search: self-hosted Photon vs Nominatim on the same extract.
+- Level-of-traffic-stress (LTS) model from OSM tags (lanes, maxspeed, highway class,
+  parking) feeding the cost function and the explanation.
+- Turn-by-turn guidance + voice in Hebrew; off-route re-routing.
+- Benchmark harness vs Google Maps bike directions on the golden set (needs a decision on
+  how to obtain Google routes within their terms).
+- Tel-O-Fun docking stations layer.
+- PWA install + offline basemap for the launch area.
+- Municipal bike-network data integration (an OSM-vs-municipal audit is running separately;
+  queue items will come from its findings).
+
+## Blocked
+
+(none)
+
+## Done
+
+(queue established 2026-11-18)
