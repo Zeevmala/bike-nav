@@ -32,8 +32,9 @@ Autonomous cadence (same factory as `world-population-globe`):
 - **Per-tick prompt:** [`PROMPT.md`](PROMPT.md); **runner:** [`Invoke-RalphLoop.ps1`](Invoke-RalphLoop.ps1)
   (max-iter cap, no-progress ×3 halt, line-anchored `BLOCKED:` sentinel, per-iteration logs; worktree-only).
 - **`/loop` maintenance default:** [`.claude/loop.md`](.claude/loop.md).
-- **Scheduled Routine:** not created yet. When created: fresh session every N hours, takes
-  the first queue item, pushes `loop/auto`, opens/updates a PR, never pushes to `main`.
+- **Scheduled Routine:** "bike-nav factory tick", every 6 h at :34 UTC (created 2026-11-18),
+  fresh session each fire. Takes the first queue item, runs `npm run verify`, pushes
+  `loop/auto`, opens/updates a PR. **Never pushes to `main`** and never merges.
 
 ## Decisions log
 

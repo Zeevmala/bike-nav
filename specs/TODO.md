@@ -8,7 +8,7 @@
 ## Loop contract
 
 ```
-TRIGGER : Routine "bike-nav factory tick" (PR-gated, fresh session; not yet scheduled) |
+TRIGGER : Routine "bike-nav factory tick" (every 6 h at :34 UTC, fresh session, PR-gated) |
           manual `pwsh ./Invoke-RalphLoop.ps1` (ralph) | `/loop` tick (.claude/loop.md)
 SCOPE   : this repo only, branch loop/auto in a dedicated worktree — never the main checkout;
           src/**, routing/**, pipeline/**, scripts/**, docs/**, specs/**, index.html
