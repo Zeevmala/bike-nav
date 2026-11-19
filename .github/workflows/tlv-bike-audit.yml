@@ -1,0 +1,37 @@
+name: TLV bike data audit
+
+# One-off data audit: raw OSM (Geofabrik) vs Tel Aviv municipal bike-path layer.
+# Runs only on its own branch or by hand; never on main.
+on:
+  push:
+    branches: [audit/tlv-bike-data]
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+      - run: pip install osmium geopandas pyarrow requests shapely
+      - name: Download Geofabrik extract
+        run: |
+          mkdir -p pipeline/.cache && cd pipeline/.cache
+          curl -sSfL -o il.osm.pbf https://download.geofabrik.de/asia/israel-and-palestine-latest.osm.pbf
+          osmium fileinfo -e il.osm.pbf | grep -iE "timestamp|replication" | tee extract_info.txt
+          osmium extract -b 34.73,32.02,34.86,32.15 il.osm.pbf -o tlv.osm.pbf --overwrite
+      - name: Probe municipal server
+        run: curl -sS -m 30 -o /dev/null -w "gisn.tel-aviv.gov.il HTTP %{http_code}\n" "https://gisn.tel-aviv.gov.il/arcgis/rest/services?f=json"
+      - name: Audit
+        run: python pipeline/audit/tlv_bike_audit.py pipeline/.cache/tlv.osm.pbf audit-out
+      - if: always()
+        run: cp pipeline/.cache/extract_info.txt audit-out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tlv-bike-audit
+          path: audit-out/
