@@ -109,7 +109,7 @@ muni.to_crs(4326).to_file(f"{OUT}/municipal.geojson")
 log["muni_km"] = round(muni.km.sum(), 1); log["muni_features"] = len(muni)
 # attribute breakdown on any type-like field
 for fld in [c for c in log["municipal_fields"] if c in muni.columns]:
-    if muni[fld].dtype == object and 1 < muni[fld].nunique() <= 25:
+    if fld != "Shape" and 1 < muni[fld].nunique() <= 25:
         log.setdefault("muni_km_by_field", {})[fld] = muni.groupby(fld).km.sum().round(1).to_dict()
 
 # ---- matching ----
@@ -137,6 +137,13 @@ mo["km"] = mo.length / 1000; mo.to_crs(4326).to_file(f"{OUT}/missing_in_osm.geoj
 mm = osm.copy(); mm["geometry"] = osm.geometry.difference(bm); mm = mm[mm.length > 25]
 mm["km"] = mm.length / 1000; mm.to_crs(4326).to_file(f"{OUT}/missing_in_muni.geojson")
 log["missing_in_osm_km@12m"] = round(mo.km.sum(), 1); log["missing_in_osm_pieces"] = len(mo)
+for fld in ("bitzua", "miflas", "direction", "BIKE_FACILITY_CATEGORY"):
+    if fld in muni.columns:
+        per = {}
+        for v, sub in muni.groupby(fld, dropna=False):
+            ii, tt, _ = cov(sub, osm, T); per[str(v)] = dict(km=round(tt, 1), osm_pct=round(100 * ii / tt, 1))
+        log.setdefault("muni_cov_by_field@12m", {})[fld] = per
+        if fld in mo.columns: log.setdefault("missing_in_osm_by_field", {})[fld] = mo.groupby(fld, dropna=False).km.sum().round(1).to_dict()
 log["missing_in_muni_km@12m"] = round(mm.km.sum(), 1)
 log["missing_in_muni_by_cat"] = mm.groupby("cat").km.sum().round(1).to_dict()
 # largest gaps, for the fix list
