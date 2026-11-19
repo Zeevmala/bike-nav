@@ -1,16 +1,25 @@
 name: Routing
 
 # Builds the Valhalla bicycle graph from the pinned extract and checks that
-# Habima → Tel Aviv University returns a route. Runs when routing changes.
+# Habima → Tel Aviv University returns a route, then runs the golden-route gate.
+# Runs when routing, costing, the golden set or the gate itself changes.
 on:
   pull_request:
     paths:
       - 'routing/**'
+      - 'specs/golden-routes.json'
+      - 'scripts/routes/**'
+      - 'src/lib/golden.ts'
+      - 'src/lib/profile.ts'
       - '.github/workflows/routing.yml'
   push:
     branches: [main]
     paths:
       - 'routing/**'
+      - 'specs/golden-routes.json'
+      - 'scripts/routes/**'
+      - 'src/lib/golden.ts'
+      - 'src/lib/profile.ts'
       - '.github/workflows/routing.yml'
   workflow_dispatch:
 
@@ -33,6 +42,18 @@ jobs:
         run: docker compose -f routing/docker-compose.yml up -d
       - name: Route smoke (Habima → TAU, bicycle)
         run: routing/smoke.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Golden-route gate
+        run: npm run verify:routes
+      - name: Upload golden-route report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-routes-report
+          path: scripts/routes/out/report.json
+          if-no-files-found: ignore
       - name: Service logs on failure
         if: failure()
         run: docker compose -f routing/docker-compose.yml logs --tail 200

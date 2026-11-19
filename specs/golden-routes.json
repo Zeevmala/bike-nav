@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "extractNote": "Expectations are written against the pinned extract in routing/build.sh (EXTRACT_DATE). Coordinates are GeoJSON [lng, lat]. maxKm = max(1.6 × straight line, straight line + 1.5 km), rounded up to 0.1 km.",
+  "forbidRoadClasses": [
+    "motorway",
+    "trunk"
+  ],
+  "allowWhenSeparated": [
+    "trunk"
+  ],
+  "cases": [
+    {
+      "id": "habima-tau",
+      "from": {
+        "name": "Habima Square",
+        "lngLat": [
+          34.7799,
+          32.0727
+        ]
+      },
+      "to": {
+        "name": "Tel Aviv University",
+        "lngLat": [
+          34.8044,
+          32.1133
+        ]
+      },
+      "maxKm": 8.2
+    },
+    {
+      "id": "habima-rothschild-herzl",
+      "from": {
+        "name": "Habima Square",
+        "lngLat": [
+          34.7799,
+          32.0727
+        ]
+      },
+      "to": {
+        "name": "Rothschild Blvd / Herzl St",
+        "lngLat": [
+          34.7712,
+          32.0631
+        ]
+      },
+      "maxKm": 2.9,
+      "mustUseNames": [
+        [
+          "רוטשילד",
+          "Rothschild"
+        ]
+      ]
+    },
+    {
+      "id": "rabin-jaffa-clock",
+      "from": {
+        "name": "Rabin Square",
+        "lngLat": [
+          34.7814,
+          32.0809
+        ]
+      },
+      "to": {
+        "name": "Jaffa Clock Tower",
+        "lngLat": [
+          34.7522,
+          32.055
+        ]
+      },
+      "maxKm": 6.4
+    },
+    {
+      "id": "port-clore",
+      "from": {
+        "name": "Tel Aviv Port (Namal)",
+        "lngLat": [
+          34.7735,
+          32.0972
+        ]
+      },
+      "to": {
+        "name": "Charles Clore Park",
+        "lngLat": [
+          34.7593,
+          32.0601
+        ]
+      },
+      "maxKm": 7
+    },
+    {
+      "id": "azrieli-dizengoff-sq",
+      "from": {
+        "name": "Azrieli Center",
+        "lngLat": [
+          34.792,
+          32.0745
+        ]
+      },
+      "to": {
+        "name": "Dizengoff Square",
+        "lngLat": [
+          34.7741,
+          32.0779
+        ]
+      },
+      "maxKm": 3.3
+    },
+    {
+      "id": "savidor-port",
+      "from": {
+        "name": "Tel Aviv Savidor Central station",
+        "lngLat": [
+          34.798,
+          32.0838
+        ]
+      },
+      "to": {
+        "name": "Tel Aviv Port (Namal)",
+        "lngLat": [
+          34.7735,
+          32.0972
+        ]
+      },
+      "maxKm": 4.4
+    },
+    {
+      "id": "carmel-florentin",
+      "from": {
+        "name": "Carmel Market",
+        "lngLat": [
+          34.7686,
+          32.068
+        ]
+      },
+      "to": {
+        "name": "Florentin (Levinsky St)",
+        "lngLat": [
+          34.768,
+          32.0575
+        ]
+      },
+      "maxKm": 2.7
+    },
+    {
+      "id": "hahagana-neve-tzedek",
+      "from": {
+        "name": "HaHagana station",
+        "lngLat": [
+          34.7867,
+          32.0539
+        ]
+      },
+      "to": {
+        "name": "Suzanne Dellal Centre (Neve Tzedek)",
+        "lngLat": [
+          34.766,
+          32.0605
+        ]
+      },
+      "maxKm": 3.6
+    },
+    {
+      "id": "tel-baruch-dizengoff-center",
+      "from": {
+        "name": "Tel Baruch Beach",
+        "lngLat": [
+          34.786,
+          32.124
+        ]
+      },
+      "to": {
+        "name": "Dizengoff Center",
+        "lngLat": [
+          34.7745,
+          32.0754
+        ]
+      },
+      "maxKm": 8.9
+    },
+    {
+      "id": "jaffa-port-azrieli",
+      "from": {
+        "name": "Jaffa Port",
+        "lngLat": [
+          34.7505,
+          32.054
+        ]
+      },
+      "to": {
+        "name": "Azrieli Center",
+        "lngLat": [
+          34.792,
+          32.0745
+        ]
+      },
+      "maxKm": 7.3
+    },
+    {
+      "id": "bloomfield-habima",
+      "from": {
+        "name": "Bloomfield Stadium",
+        "lngLat": [
+          34.7616,
+          32.0526
+        ]
+      },
+      "to": {
+        "name": "Habima Square",
+        "lngLat": [
+          34.7799,
+          32.0727
+        ]
+      },
+      "maxKm": 4.6
+    },
+    {
+      "id": "medina-gordon",
+      "from": {
+        "name": "Kikar Hamedina",
+        "lngLat": [
+          34.788,
+          32.087
+        ]
+      },
+      "to": {
+        "name": "Gordon Beach",
+        "lngLat": [
+          34.768,
+          32.0835
+        ]
+      },
+      "maxKm": 3.5
+    }
+  ],
+  "negativeControls": [
+    {
+      "id": "neg-car-tau-airport",
+      "from": {
+        "name": "Tel Aviv University",
+        "lngLat": [
+          34.8044,
+          32.1133
+        ]
+      },
+      "to": {
+        "name": "Ben Gurion Airport Terminal 3",
+        "lngLat": [
+          34.8854,
+          32.0004
+        ]
+      },
+      "maxKm": 40,
+      "costing": "auto",
+      "costingOptions": {
+        "use_highways": 1
+      },
+      "expectViolations": [
+        "forbidden-road-class",
+        "not-bike-traversable"
+      ]
+    }
+  ]
+}

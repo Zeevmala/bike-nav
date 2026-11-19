@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "verify": "npm run lint && npm run test && npm run build",
     "preview": "vite preview",
-    "qa:smoke": "node scripts/qa/smoke.mjs"
+    "qa:smoke": "node scripts/qa/smoke.mjs",
+    "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts"
   },
   "dependencies": {
     "maplibre-gl": "^5.24.1",

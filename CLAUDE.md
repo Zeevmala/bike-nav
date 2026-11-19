@@ -26,12 +26,14 @@ Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
 | `routing/build.sh` | Builds Valhalla bicycle tiles with elevation from the pinned Geofabrik `israel-and-palestine` extract (`EXTRACT_DATE`, YYMMDD) using the pinned image (`VALHALLA_IMAGE`); output in `routing/data/`, provenance in `routing/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
 | `docker compose -f routing/docker-compose.yml up -d` | Local Valhalla on http://localhost:8002 serving `routing/data/` |
 | `routing/smoke.sh` | Routing smoke: Habima → TAU `/route` with `costing=bicycle` must return a 4–15 km route (needs jq; `VALHALLA_URL` overrides) |
+| `npm run verify:routes` | **Golden-route gate** — for each O/D in `specs/golden-routes.json`: `/route` + `/trace_attributes` (edge_walk) on the local Valhalla; fails on no route, length over `maxKm`, motorway/trunk (trunk OK only on a separated track), a shape that does not re-match under strict bicycle costing (access/`bicycle=no`/wrong-way one-way), or a missing required street (Rothschild). Negative control (car + `use_highways: 1`) must be caught. Report → `scripts/routes/out/report.json`; `VALHALLA_URL` overrides. Must pass on any routing/costing/graph change |
 
 Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
 must be added to this table in the same commit that creates them.
 
 CI: `.github/workflows/ci.yml` runs `npm run verify` then `npm run qa:smoke` on every push and PR;
-`.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` when `routing/**` changes.
+`.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` → `npm run verify:routes`
+when `routing/**`, the golden set, the gate or costing (`src/lib/profile.ts`) changes.
 
 ## Invariants (violations are P0)
 

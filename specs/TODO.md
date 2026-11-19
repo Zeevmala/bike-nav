@@ -35,7 +35,7 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       Accept: `curl` to `/route` with `costing=bicycle` from Habima (34.7799, 32.0727) to
       Tel Aviv University (34.8044, 32.1133) returns a route; README section documents it.
       *(Done 2026-11-19: `routing/build.sh` (Geofabrik extract pinned 2026-11-18, md5-checked; Valhalla 3.9.3 pinned; elevation + admins; BUILD_INFO) + compose + `routing/smoke.sh` + `routing.yml` CI job; Geofabrik and ghcr blobs are blocked in the agent sandbox, so the Habima → TAU proof is the PR's Routing CI run.)*
-- [ ] Golden-route gate: `specs/golden-routes.json` with ≥ 10 Tel Aviv O/D pairs and
+- [x] Golden-route gate: `specs/golden-routes.json` with ≥ 10 Tel Aviv O/D pairs and
       expected properties per pair (max distance, must-not-use way classes such as
       motorway/trunk, must-not-contain `bicycle=no`, and where known a street the route must
       use, e.g. the Rothschild Blvd bike path). `npm run verify:routes` queries the local
@@ -43,6 +43,7 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       default bicycle costing, or failures are listed as findings in PROJECT_STATE.md; a
       deliberately bad request (`use_roads: 1`, motorway allowed) is caught; documented in
       CLAUDE.md commands.
+      *(Done 2026-11-19: 12 O/D pairs + car/`use_highways: 1` negative control in `specs/golden-routes.json`; `npm run verify:routes` (route + edge_walk trace_attributes + strict bicycle re-match) in Routing CI; logic in `src/lib/golden.ts` with 15 tests; runner verified against a mock Valhalla (13/13, negative control caught). Live-graph run is the PR's Routing CI job — Geofabrik/ghcr blocked in the sandbox.)*
 - [ ] A→B routing in the app: tap to set origin and destination, request Valhalla
       `bicycle` costing (URL from `VITE_ROUTING_URL`, default `http://localhost:8002`),
       draw the route, show distance and time. Pure request/decoding logic (polyline6 decode,

@@ -21,6 +21,19 @@ quality and explainability. See [`VISION.md`](VISION.md) and
 - `npm run verify` exit 0 locally (3 unit tests incl. an axis-order guard).
 - Not yet verified: the map rendering in a browser (no render smoke gate yet; first queue item).
 
+## Golden-route gate (factory tick 2026-11-19)
+
+- `specs/golden-routes.json`: 12 Tel Aviv O/D pairs + 1 negative control; `npm run verify:routes`
+  in the Routing CI job after the smoke route. Pure checks in `src/lib/golden.ts` (15 tests).
+- Findings: none yet. The agent sandbox cannot reach Geofabrik/ghcr, so the first live run
+  against the real graph is the PR's Routing CI job; any failing pair from that run is
+  recorded here as a finding before costing work (queue item "Cost profile v0") starts.
+- Design notes: Valhalla's bicycle costing cannot be made to use motorways, so the
+  "deliberately bad request" is car costing with `use_highways: 1`, which must trip both
+  the road-class check and the bicycle re-match. Must-use streets match on edge names
+  (Hebrew or English); if the Rothschild centre path is unnamed in OSM this pair fails and
+  the check moves to a geometric corridor.
+
 ## Iteration loop
 
 Human / sprint cadence:
