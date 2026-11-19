@@ -108,7 +108,7 @@ muni["km"] = muni.length / 1000
 muni.to_crs(4326).to_file(f"{OUT}/municipal.geojson")
 log["muni_km"] = round(muni.km.sum(), 1); log["muni_features"] = len(muni)
 # attribute breakdown on any type-like field
-for fld in log["municipal_fields"]:
+for fld in [c for c in log["municipal_fields"] if c in muni.columns]:
     if muni[fld].dtype == object and 1 < muni[fld].nunique() <= 25:
         log.setdefault("muni_km_by_field", {})[fld] = muni.groupby(fld).km.sum().round(1).to_dict()
 
