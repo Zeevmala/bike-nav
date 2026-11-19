@@ -22,11 +22,12 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
 
 ## Queue
 
-- [ ] Render smoke gate: `npm run qa:smoke` — Playwright (`playwright-core`) builds/serves
+- [x] Render smoke gate: `npm run qa:smoke` — Playwright (`playwright-core`) builds/serves
       `vite preview`, loads the app, waits for the MapLibre `load` event (expose it via a
       `window.__map` dev oracle), fails on any console error or page error, saves a
       screenshot to `scripts/qa/out/`. Add it as a CI step. Accept: passes on `main`, fails
       when `PROTOTYPE_STYLE` is pointed at a 404; `npm run verify` green.
+      *(Done 2026-11-19: `scripts/qa/smoke.mjs` + `VITE_BASEMAP_STYLE` override + CI step; verified locally: fails fast on a 404 style, passes on a local background-only style; default OpenFreeMap style is blocked in the agent sandbox, so the pass-on-main proof is the PR's CI run.)*
 - [ ] Local Valhalla stack: `routing/docker-compose.yml` (official `ghcr.io/valhalla/valhalla`
       image or gis-ops scripted image) + `routing/build.sh` that downloads the Geofabrik
       `israel-and-palestine` extract at a pinned date, builds bicycle tiles with elevation,

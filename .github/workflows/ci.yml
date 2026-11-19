@@ -16,3 +16,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Install Chromium for the render smoke gate
+        run: npx playwright-core install --with-deps chromium
+      - name: Render smoke gate
+        run: npm run qa:smoke
+      - name: Upload smoke screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-smoke
+          path: scripts/qa/out/smoke.png
+          if-no-files-found: ignore

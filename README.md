@@ -13,6 +13,7 @@ route quality and on explaining *why* a route was chosen.
 npm install
 npm run dev      # http://localhost:5173
 npm run verify   # lint + unit tests + typecheck + build — one exit code
+npm run qa:smoke # render smoke gate (headless Chromium, map must load with 0 errors)
 ```
 
 ## How work happens here

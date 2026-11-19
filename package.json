@@ -10,7 +10,8 @@
     "test": "vitest run",
     "build": "tsc -b && vite build",
     "verify": "npm run lint && npm run test && npm run build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "qa:smoke": "node scripts/qa/smoke.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^5.24.1",
@@ -28,6 +29,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
+    "playwright-core": "^1.63.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.73.0",
     "vite": "^7.3.8",

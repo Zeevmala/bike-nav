@@ -22,11 +22,12 @@ Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
 | `npm run verify` | **The verifier** — `eslint .` → `vitest run` → `tsc -b && vite build`; exit 0 = green |
 | `npm run dev` | Vite dev server (http://localhost:5173) |
 | `npm test` | Unit tests only |
+| `npm run qa:smoke` | Render smoke gate — builds with the `window.__map` QA oracle, serves `vite preview`, headless Chromium (playwright-core) must see MapLibre `load` with 0 console/page errors; screenshot → `scripts/qa/out/smoke.png`. `VITE_BASEMAP_STYLE` overrides the style URL; `QA_CHROMIUM_PATH` picks a local Chromium. Runs in CI after verify |
 
 Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
 must be added to this table in the same commit that creates them.
 
-CI: `.github/workflows/ci.yml` runs `npm run verify` on every push and PR.
+CI: `.github/workflows/ci.yml` runs `npm run verify` then `npm run qa:smoke` on every push and PR.
 
 ## Invariants (violations are P0)
 
