@@ -1,0 +1,45 @@
+name: Routing
+
+# Builds the Valhalla bicycle graph from the pinned extract and checks that
+# Habima → Tel Aviv University returns a route. Runs when routing changes.
+on:
+  pull_request:
+    paths:
+      - 'routing/**'
+      - '.github/workflows/routing.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'routing/**'
+      - '.github/workflows/routing.yml'
+  workflow_dispatch:
+
+jobs:
+  valhalla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache pinned OSM extract and elevation
+        uses: actions/cache@v4
+        with:
+          path: |
+            routing/data/*.osm.pbf
+            routing/data/elevation
+          key: routing-inputs-${{ hashFiles('routing/build.sh') }}
+      - name: Build bicycle tiles
+        run: routing/build.sh
+      - name: Start Valhalla
+        run: docker compose -f routing/docker-compose.yml up -d
+      - name: Route smoke (Habima → TAU, bicycle)
+        run: routing/smoke.sh
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose -f routing/docker-compose.yml logs --tail 200
+      - name: Upload BUILD_INFO
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: routing-build-info
+          path: routing/BUILD_INFO
+          if-no-files-found: ignore

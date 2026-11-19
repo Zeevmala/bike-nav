@@ -23,11 +23,15 @@ Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
 | `npm run dev` | Vite dev server (http://localhost:5173) |
 | `npm test` | Unit tests only |
 | `npm run qa:smoke` | Render smoke gate — builds with the `window.__map` QA oracle, serves `vite preview`, headless Chromium (playwright-core) must see MapLibre `load` with 0 console/page errors; screenshot → `scripts/qa/out/smoke.png`. `VITE_BASEMAP_STYLE` overrides the style URL; `QA_CHROMIUM_PATH` picks a local Chromium. Runs in CI after verify |
+| `routing/build.sh` | Builds Valhalla bicycle tiles with elevation from the pinned Geofabrik `israel-and-palestine` extract (`EXTRACT_DATE`, YYMMDD) using the pinned image (`VALHALLA_IMAGE`); output in `routing/data/`, provenance in `routing/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
+| `docker compose -f routing/docker-compose.yml up -d` | Local Valhalla on http://localhost:8002 serving `routing/data/` |
+| `routing/smoke.sh` | Routing smoke: Habima → TAU `/route` with `costing=bicycle` must return a 4–15 km route (needs jq; `VALHALLA_URL` overrides) |
 
 Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
 must be added to this table in the same commit that creates them.
 
-CI: `.github/workflows/ci.yml` runs `npm run verify` then `npm run qa:smoke` on every push and PR.
+CI: `.github/workflows/ci.yml` runs `npm run verify` then `npm run qa:smoke` on every push and PR;
+`.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` when `routing/**` changes.
 
 ## Invariants (violations are P0)
 

@@ -28,12 +28,13 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       screenshot to `scripts/qa/out/`. Add it as a CI step. Accept: passes on `main`, fails
       when `PROTOTYPE_STYLE` is pointed at a 404; `npm run verify` green.
       *(Done 2026-11-19: `scripts/qa/smoke.mjs` + `VITE_BASEMAP_STYLE` override + CI step; verified locally: fails fast on a 404 style, passes on a local background-only style; default OpenFreeMap style is blocked in the agent sandbox, so the pass-on-main proof is the PR's CI run.)*
-- [ ] Local Valhalla stack: `routing/docker-compose.yml` (official `ghcr.io/valhalla/valhalla`
+- [x] Local Valhalla stack: `routing/docker-compose.yml` (official `ghcr.io/valhalla/valhalla`
       image or gis-ops scripted image) + `routing/build.sh` that downloads the Geofabrik
       `israel-and-palestine` extract at a pinned date, builds bicycle tiles with elevation,
       and records the extract date in `routing/BUILD_INFO`. `routing/data/` gitignored.
       Accept: `curl` to `/route` with `costing=bicycle` from Habima (34.7799, 32.0727) to
       Tel Aviv University (34.8044, 32.1133) returns a route; README section documents it.
+      *(Done 2026-11-19: `routing/build.sh` (Geofabrik extract pinned 2026-11-18, md5-checked; Valhalla 3.9.3 pinned; elevation + admins; BUILD_INFO) + compose + `routing/smoke.sh` + `routing.yml` CI job; Geofabrik and ghcr blobs are blocked in the agent sandbox, so the Habima → TAU proof is the PR's Routing CI run.)*
 - [ ] Golden-route gate: `specs/golden-routes.json` with ≥ 10 Tel Aviv O/D pairs and
       expected properties per pair (max distance, must-not-use way classes such as
       motorway/trunk, must-not-contain `bicycle=no`, and where known a street the route must

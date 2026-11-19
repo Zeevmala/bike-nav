@@ -1,0 +1,16 @@
+# Local Valhalla routing service for bike-nav.
+# Build the graph first: routing/build.sh   (writes routing/data/, gitignored)
+# Then:                  docker compose -f routing/docker-compose.yml up -d
+# Check:                 routing/smoke.sh
+# Keep the image tag in sync with VALHALLA_IMAGE in build.sh: tiles are only
+# guaranteed readable by the engine version that built them.
+services:
+  valhalla:
+    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}
+    container_name: bike-nav-valhalla
+    entrypoint: ["valhalla_service", "/data/valhalla.json", "2"]
+    volumes:
+      - ./data:/data:ro
+    ports:
+      - "8002:8002"
+    restart: unless-stopped
