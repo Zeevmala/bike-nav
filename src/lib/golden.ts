@@ -22,7 +22,22 @@ export interface GoldenCase {
   mustUseNames?: string[][]
   costing?: string
   costingOptions?: Record<string, unknown>
+  /**
+   * Findings the live graph is known to produce for this case (recorded in PROJECT_STATE.md).
+   * They are reported as XFAIL instead of failing the gate, so the gate stays a regression
+   * check. Only quality kinds may be listed: legality violations are P0 and always fail.
+   */
+  knownFailures?: KnownFailure[]
 }
+
+export interface KnownFailure {
+  kind: ViolationKind
+  /** Why this is a known finding, and where it is tracked. */
+  finding: string
+}
+
+/** Violation kinds that may be accepted as known findings. Everything else is P0. */
+export const XFAIL_ALLOWED: readonly ViolationKind[] = ['too-long', 'missing-required-street']
 
 export interface NegativeControl extends GoldenCase {
   /** Violation kinds the gate must report for this deliberately bad request. */
@@ -57,9 +72,9 @@ export interface CaseObservation {
   /** Edges from /trace_attributes under the case's own costing. */
   edges: TraceEdge[] | null
   /**
-   * Result of re-matching the shape edge-by-edge under strict `bicycle` costing: false means
-   * the line uses an edge a bike may not traverse (access=no, bicycle=no, motorway, or the
-   * wrong way along a one-way without `oneway:bicycle=no`). null = not checked.
+   * Result of re-matching the shape under `bicycle` costing (see assessBikeRematch): false
+   * means the line uses ways a bicycle match will not follow (access=no, bicycle=no,
+   * motorway, ...). null = not checked.
    */
   bikeTraversable: boolean | null
   bikeTraversableError?: string
@@ -108,14 +123,75 @@ export function buildRouteRequest(c: GoldenCase) {
   }
 }
 
-export function buildTraceRequest(encodedPolyline: string, costing: string) {
+export type ShapeMatch = 'edge_walk' | 'map_snap'
+
+/**
+ * edge_walk replays the exact edges of a Valhalla shape (used for attributes under the
+ * route's own costing). It does NOT enforce the costing's access rules on interior edges:
+ * on the 2026-11-19 live graph a car route with 22.8 km of motorway edge-walked cleanly under
+ * bicycle costing. The legality re-match therefore uses map_snap, whose candidates and
+ * transitions both go through the bicycle costing's access filter.
+ */
+export function buildTraceRequest(encodedPolyline: string, costing: string, shapeMatch: ShapeMatch = 'edge_walk') {
   return {
     encoded_polyline: encodedPolyline,
-    shape_match: 'edge_walk',
+    shape_match: shapeMatch,
     costing,
     units: 'kilometers',
+    ...(shapeMatch === 'map_snap' ? { trace_options: { search_radius: 25, gps_accuracy: 5 } } : {}),
     filters: { attributes: [...TRACE_ATTRIBUTES], action: 'include' },
   }
+}
+
+/** Length (km) of `original` edges whose OSM way the bicycle match never uses. */
+export function bikeDivergenceKm(original: TraceEdge[], bikeMatched: TraceEdge[]): number {
+  const bikeWays = new Set(bikeMatched.map((e) => e.way_id).filter((w) => w !== undefined))
+  let km = 0
+  for (const e of original) {
+    if (e.way_id === undefined || bikeWays.has(e.way_id)) continue
+    km += e.length ?? 0
+  }
+  return km
+}
+
+/** Divergence above this is "the bicycle match refused part of the line". */
+export const BIKE_DIVERGENCE_TOLERANCE_KM = 0.1
+
+/**
+ * Decide bike traversability of a non-bicycle shape from its strict bicycle map_snap.
+ * A failed match, or ways carrying > tolerance of the line that the bicycle match avoids,
+ * means the line uses something a bicycle may not (the match detours or snaps elsewhere).
+ */
+export function assessBikeRematch(
+  original: TraceEdge[] | null,
+  bike: { ok: boolean; edges: TraceEdge[] | null; error?: string },
+): { bikeTraversable: boolean; bikeTraversableError?: string } {
+  if (!bike.ok || bike.edges === null) {
+    return { bikeTraversable: false, bikeTraversableError: bike.error ?? 'bicycle match failed' }
+  }
+  if (original === null) return { bikeTraversable: true }
+  const km = bikeDivergenceKm(original, bike.edges)
+  if (km > BIKE_DIVERGENCE_TOLERANCE_KM) {
+    return {
+      bikeTraversable: false,
+      bikeTraversableError: `${(km * 1000).toFixed(0)} m on ways a bicycle match will not use`,
+    }
+  }
+  return { bikeTraversable: true }
+}
+
+/** Longest-first street names on the route, for findings and failure output. */
+export function topStreetNames(edges: TraceEdge[] | null, n = 6): string[] {
+  const byName = new Map<string, number>()
+  for (const e of edges ?? []) {
+    for (const name of e.names?.length ? e.names : ['(unnamed)']) {
+      byName.set(name, (byName.get(name) ?? 0) + (e.length ?? 0))
+    }
+  }
+  return [...byName]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([name, km]) => `${name} ${(km * 1000).toFixed(0)} m`)
 }
 
 /** Structural checks on the golden file itself. Returns problems; empty = valid. */
@@ -144,9 +220,14 @@ export function validateGoldenSet(set: GoldenSet, minCases = 10): string[] {
     for (const p of [c.from, c.to]) {
       if (!inBBox(p.lngLat, LAUNCH_REGION.bbox)) problems.push(`${c.id}: ${p.name} outside the launch bbox`)
     }
+    for (const k of c.knownFailures ?? []) {
+      if (!XFAIL_ALLOWED.includes(k.kind)) problems.push(`${c.id}: ${k.kind} is P0 and cannot be a known failure`)
+      if (!k.finding.trim()) problems.push(`${c.id}: known failure ${k.kind} needs a finding note`)
+    }
   }
   for (const n of set.negativeControls) {
     if (n.expectViolations.length === 0) problems.push(`${n.id}: negative control expects no violation`)
+    if (n.knownFailures?.length) problems.push(`${n.id}: negative controls cannot have known failures`)
   }
   return problems
 }
@@ -190,6 +271,20 @@ export function evaluateCase(set: GoldenSet, c: GoldenCase, obs: CaseObservation
     if (!used) v.push({ kind: 'missing-required-street', detail: `none of ${variants.join(' / ')}` })
   }
   return v
+}
+
+export type CaseOutcome = 'pass' | 'xfail' | 'fail'
+
+/**
+ * pass = no violations; xfail = every violation is a listed known finding; fail otherwise.
+ * `stale` lists known findings that no longer occur (the entry should be removed).
+ */
+export function classifyCase(c: GoldenCase, violations: Violation[]): { outcome: CaseOutcome; stale: ViolationKind[] } {
+  const known = new Set((c.knownFailures ?? []).map((k) => k.kind).filter((k) => XFAIL_ALLOWED.includes(k)))
+  const seen = new Set(violations.map((v) => v.kind))
+  const stale = [...known].filter((k) => !seen.has(k))
+  if (violations.length === 0) return { outcome: 'pass', stale }
+  return { outcome: violations.every((v) => known.has(v.kind)) ? 'xfail' : 'fail', stale }
 }
 
 /** A negative control passes when every expected violation kind was reported. */

@@ -49,6 +49,12 @@
           "רוטשילד",
           "Rothschild"
         ]
+      ],
+      "knownFailures": [
+        {
+          "kind": "missing-required-street",
+          "finding": "2026-11-19 live run: default bicycle costing reaches Rothschild/Herzl (1.86 km) without any edge named Rothschild. Either the centre-median path is unnamed in OSM or the route avoids it; PROJECT_STATE.md Findings F1. Revisit in Cost profile v0."
+        }
       ]
     },
     {
@@ -157,7 +163,13 @@
           32.0605
         ]
       },
-      "maxKm": 3.6
+      "maxKm": 3.6,
+      "knownFailures": [
+        {
+          "kind": "too-long",
+          "finding": "2026-11-19 live run: 4.08 km vs 3.6 km cap (1.9x straight line), likely the Ayalon/rail barrier crossing; PROJECT_STATE.md Findings F2. Revisit in Cost profile v0."
+        }
+      ]
     },
     {
       "id": "tel-baruch-dizengoff-center",

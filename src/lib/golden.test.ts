@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assessBikeRematch,
+  bikeDivergenceKm,
   buildRouteRequest,
   buildTraceRequest,
+  classifyCase,
   evaluateCase,
   haversineKm,
   negativeControlCaught,
+  topStreetNames,
   validateGoldenSet,
   type CaseObservation,
   type GoldenCase,
@@ -43,8 +47,15 @@ describe('request builders', () => {
     const neg = golden.negativeControls[0]
     expect(buildRouteRequest(neg).costing_options).toEqual({ auto: { use_highways: 1 } })
   })
-  it('trace request uses edge_walk', () => {
+  it('attribute trace uses edge_walk', () => {
     expect(buildTraceRequest('abc', 'bicycle')).toMatchObject({ shape_match: 'edge_walk', encoded_polyline: 'abc' })
+  })
+  it('legality re-match uses map_snap with tight trace options', () => {
+    expect(buildTraceRequest('abc', 'bicycle', 'map_snap')).toMatchObject({
+      shape_match: 'map_snap',
+      costing: 'bicycle',
+      trace_options: { search_radius: 25, gps_accuracy: 5 },
+    })
   })
 })
 
@@ -88,6 +99,61 @@ describe('negative control', () => {
   it('is NOT caught when the bad request produces a clean route', () => {
     const v = evaluateCase(golden, neg, ok([{ road_class: 'residential', length: 18 }], 18))
     expect(negativeControlCaught(neg, v)).toBe(false)
+  })
+})
+
+describe('bicycle re-match (edge_walk does not enforce access)', () => {
+  const car = [
+    { way_id: 1, road_class: 'secondary', length: 2 },
+    { way_id: 2, road_class: 'motorway', length: 22.8 },
+    { way_id: 3, road_class: 'tertiary', length: 1 },
+  ]
+  it('measures length on ways the bicycle match avoids', () => {
+    expect(bikeDivergenceKm(car, [{ way_id: 1 }, { way_id: 7 }, { way_id: 3 }])).toBeCloseTo(22.8)
+  })
+  it('flags a motorway the bicycle match detours around', () => {
+    const r = assessBikeRematch(car, { ok: true, edges: [{ way_id: 1 }, { way_id: 7 }, { way_id: 3 }] })
+    expect(r.bikeTraversable).toBe(false)
+    expect(r.bikeTraversableError).toMatch(/22800 m/)
+  })
+  it('flags a failed bicycle match', () => {
+    expect(assessBikeRematch(car, { ok: false, edges: null, error: 'no path' })).toEqual({
+      bikeTraversable: false,
+      bikeTraversableError: 'no path',
+    })
+  })
+  it('tolerates tiny divergence at the ends', () => {
+    const short = [...car.slice(0, 1), { way_id: 9, length: 0.05 }]
+    expect(assessBikeRematch(short, { ok: true, edges: [{ way_id: 1 }] }).bikeTraversable).toBe(true)
+  })
+})
+
+describe('known failures (XFAIL)', () => {
+  const hahagana = golden.cases.find((c) => c.id === 'hahagana-neve-tzedek')!
+  const tooLong = { kind: 'too-long' as const, detail: '4.08 km > max 3.6 km' }
+  it('a listed quality finding is XFAIL, not a failure', () => {
+    expect(classifyCase(hahagana, [tooLong])).toEqual({ outcome: 'xfail', stale: [] })
+  })
+  it('an unlisted violation alongside it still fails', () => {
+    const v = [tooLong, { kind: 'forbidden-road-class' as const, detail: '10 m on motorway' }]
+    expect(classifyCase(hahagana, v).outcome).toBe('fail')
+  })
+  it('reports a known finding that no longer occurs as stale', () => {
+    expect(classifyCase(hahagana, [])).toEqual({ outcome: 'pass', stale: ['too-long'] })
+  })
+  it('refuses P0 kinds as known failures', () => {
+    const bad = structuredClone(golden)
+    bad.cases[0].knownFailures = [{ kind: 'forbidden-road-class', finding: 'x' }]
+    expect(validateGoldenSet(bad).join()).toMatch(/is P0/)
+    expect(classifyCase(bad.cases[0], [{ kind: 'forbidden-road-class', detail: '' }]).outcome).toBe('fail')
+  })
+})
+
+describe('topStreetNames', () => {
+  it('ranks names by length and labels unnamed edges', () => {
+    expect(
+      topStreetNames([{ names: ['Ibn Gabirol'], length: 0.3 }, { length: 0.5 }, { names: ['Ibn Gabirol'], length: 0.4 }], 2),
+    ).toEqual(['Ibn Gabirol 700 m', '(unnamed) 500 m'])
   })
 })
 

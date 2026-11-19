@@ -25,14 +25,22 @@ quality and explainability. See [`VISION.md`](VISION.md) and
 
 - `specs/golden-routes.json`: 12 Tel Aviv O/D pairs + 1 negative control; `npm run verify:routes`
   in the Routing CI job after the smoke route. Pure checks in `src/lib/golden.ts` (15 tests).
-- Findings: none yet. The agent sandbox cannot reach Geofabrik/ghcr, so the first live run
-  against the real graph is the PR's Routing CI job; any failing pair from that run is
-  recorded here as a finding before costing work (queue item "Cost profile v0") starts.
-- Design notes: Valhalla's bicycle costing cannot be made to use motorways, so the
-  "deliberately bad request" is car costing with `use_highways: 1`, which must trip both
-  the road-class check and the bicycle re-match. Must-use streets match on edge names
-  (Hebrew or English); if the Rothschild centre path is unnamed in OSM this pair fails and
-  the check moves to a geometric corridor.
+- First live run (Routing CI, 2026-11-19 12:39 UTC, extract 2026-11-18): 10/13. Fixed in the
+  factory tick of 2026-11-19 18:34 UTC:
+  - **Gate bug (P0-class):** the negative control's car route (22.8 km motorway, 2.4 km trunk)
+    *edge-walked cleanly under bicycle costing*, so `not-bike-traversable` never fired.
+    Valhalla's `edge_walk` replays edges without enforcing the costing's access rules on
+    interior edges. The road-class check still caught it, but the access / `bicycle=no`
+    check was blind. The legality re-match now uses `map_snap` under bicycle costing and
+    flags > 100 m of the line on OSM ways the bicycle match does not use.
+  - **F1 — habima-rothschild-herzl:** 1.86 km route uses no edge named Rothschild. Either the
+    centre-median path is unnamed in OSM or default costing avoids it. Marked as a known
+    finding (XFAIL); the gate prints the streets used so CI shows which.
+  - **F2 — hahagana-neve-tzedek:** 4.08 km vs 3.6 km cap (1.9× straight line), probably the
+    Ayalon/rail barrier. Known finding (XFAIL).
+  - Known findings live in `knownFailures` per case; only quality kinds (`too-long`,
+    `missing-required-street`) may be listed. Legality kinds always fail. A finding that
+    stops occurring is printed as stale. F1/F2 are inputs to "Cost profile v0".
 
 ## Iteration loop
 
