@@ -53,7 +53,7 @@
       "knownFailures": [
         {
           "kind": "missing-required-street",
-          "finding": "2026-11-19 live run: default bicycle costing reaches Rothschild/Herzl (1.86 km) without any edge named Rothschild. Either the centre-median path is unnamed in OSM or the route avoids it; PROJECT_STATE.md Findings F1. Revisit in Cost profile v0."
+          "finding": "2026-11-19 live run: default bicycle costing reaches Rothschild/Herzl (1.86 km) without any edge named Rothschild. Rerun shows 1692 m on unnamed edges: the centre-median path has no name in OSM, so the must-use check needs way ids or a corridor; PROJECT_STATE.md F1."
         }
       ]
     },

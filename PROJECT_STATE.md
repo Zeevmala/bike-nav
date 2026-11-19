@@ -33,9 +33,11 @@ quality and explainability. See [`VISION.md`](VISION.md) and
     interior edges. The road-class check still caught it, but the access / `bicycle=no`
     check was blind. The legality re-match now uses `map_snap` under bicycle costing and
     flags > 100 m of the line on OSM ways the bicycle match does not use.
-  - **F1 — habima-rothschild-herzl:** 1.86 km route uses no edge named Rothschild. Either the
-    centre-median path is unnamed in OSM or default costing avoids it. Marked as a known
-    finding (XFAIL); the gate prints the streets used so CI shows which.
+  - **F1 — habima-rothschild-herzl:** 1.86 km route uses no edge named Rothschild. The rerun
+    shows 1692 m on *unnamed* edges (+ Yavne 151 m): the route does ride the Rothschild
+    centre-median path, which has no `name` in OSM. So this is a test-design gap, not a
+    routing fault: the must-use check needs OSM way ids or a geometric corridor, not names.
+    Marked as a known finding (XFAIL) until then.
   - **F2 — hahagana-neve-tzedek:** 4.08 km vs 3.6 km cap (1.9× straight line), probably the
     Ayalon/rail barrier. Known finding (XFAIL).
   - Known findings live in `knownFailures` per case; only quality kinds (`too-long`,
