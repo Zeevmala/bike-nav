@@ -80,6 +80,23 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   and does not see traffic stress by class/lanes/speed. Real gains need the backlog LTS
   model (OSM lanes/maxspeed/class → edge cost), not more knob tuning. F1/F2 unchanged.
 
+## Own basemap (factory tick 2026-11-20)
+
+- `pipeline/build_tiles.sh` (`npm run build:tiles`): Planetiler OpenMapTiles profile on the
+  pinned extract (pins moved to `pipeline/osm-extract.env`, now shared by routing and basemap),
+  clipped to `LAUNCH_REGION.bbox`, z0–14, names `he,en,ar` → `public/basemap.pmtiles`;
+  `pipeline/BUILD_INFO` records extract date/md5, image, bbox, size and Planetiler source md5s.
+- App: `pmtiles://` protocol + bike-first style (`src/lib/basemap.ts`, 10 tests): cycleways
+  above all roads in the "dedicated" green, busy roads warm-tinted, labels `name:he` first,
+  attribution "© OpenMapTiles © OpenStreetMap contributors". Glyphs self-hosted from
+  `smp-noto-glyphs` (Vite plugin serves them in dev, emits `dist/glyphs/`). OpenFreeMap only
+  behind `VITE_BASEMAP=openfreemap`.
+- `qa:smoke` now fails unless the PMTiles source rendered features (and fails fast with a
+  hint when the file is missing). Local proof on a synthetic OMT-schema PMTiles: PASS,
+  25 basemap features, 0 errors; a 404 tile URL fails. CI builds the real basemap and smokes it.
+- Gap: painted lanes (`cycleway=lane` on roads) are not in the OpenMapTiles schema, so the
+  basemap shows only dedicated paths; showing lanes needs a custom Planetiler profile.
+
 ## Iteration loop
 
 Human / sprint cadence:

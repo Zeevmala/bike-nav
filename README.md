@@ -4,17 +4,43 @@ Bicycle navigation map for Tel Aviv-Yafo, built to beat Google Maps bike directi
 route quality and on explaining *why* a route was chosen.
 
 - **Data:** OpenStreetMap (© OpenStreetMap contributors, ODbL)
-- **Map:** MapLibre GL JS (prototype basemap: OpenFreeMap; target: own Planetiler → PMTiles)
+- **Map:** MapLibre GL JS on our own Planetiler → PMTiles basemap with a bike-first style
+  (OpenFreeMap only as a dev fallback)
 - **Routing:** self-hosted Valhalla with a tuned bicycle cost profile *(local stack: see below; profile in progress)*
 
 ## Quick start
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run build:tiles  # own basemap → public/basemap.pmtiles (docker; see "Basemap" below)
+npm run dev      # http://localhost:5173  (no tiles yet? VITE_BASEMAP=openfreemap npm run dev)
 npm run verify   # lint + unit tests + typecheck + build — one exit code
 npm run qa:smoke # render smoke gate (headless Chromium, map must load with 0 errors)
 ```
+
+## Basemap (Planetiler → PMTiles)
+
+`pipeline/build_tiles.sh` (`npm run build:tiles`) runs [Planetiler](https://github.com/onthegomap/planetiler)
+(OpenMapTiles profile, pinned image `PLANETILER_IMAGE`) on the **same pinned extract as the
+router** (`pipeline/osm-extract.env`, md5-checked; a copy already in `routing/data/` is reused),
+clipped to the launch bbox (`BASEMAP_BBOX` = `LAUNCH_REGION.bbox`, z0–14, names `he,en,ar`).
+
+- **Output:** `public/basemap.pmtiles`, served by Vite as a static file and read by MapLibre via
+  the `pmtiles://` protocol (HTTP range requests, no tile server). Provenance and file size go
+  to `pipeline/BUILD_INFO`. Both are gitignored (ODbL-derived, rebuildable); downloads are
+  cached in `pipeline/.cache/`.
+- **Style:** `src/lib/basemap.ts`, a quiet light canvas where dedicated cycleways (green, same
+  colour as the route's "dedicated" class) sit above every road, busy roads
+  (motorway/trunk/primary) are tinted warm for traffic exposure, bike parking/rental shows from
+  z15, and labels prefer `name:he`. Painted lanes are not in the OpenMapTiles schema, so the
+  basemap cannot show them yet (needs a custom Planetiler profile).
+- **Glyphs** are self-hosted: Noto Sans SDF ranges from `smp-noto-glyphs` (OFL-1.1) are served
+  in dev and emitted to `dist/glyphs/` at build time. No font host, no API key.
+- **Flags:** `VITE_BASEMAP=openfreemap` switches to the keyless OpenFreeMap prototype style
+  (dev fallback when no tiles are built); `VITE_BASEMAP_URL` points at a PMTiles file hosted
+  elsewhere (e.g. a CDN).
+- CI builds the basemap on every push/PR and runs the render smoke gate against it, which
+  also requires the PMTiles source to have rendered features.
 
 ## Local routing (Valhalla)
 
@@ -33,7 +59,7 @@ npm run verify:routes                              # golden-route gate (12 TLV O
   `VITE_ROUTING_URL` (default `http://localhost:8002`) with `GET /route?json=…` so the
   browser sends no CORS preflight.
 - **Inputs are pinned:** Geofabrik `israel-and-palestine-<YYMMDD>.osm.pbf` (`EXTRACT_DATE`
-  in `routing/build.sh`, md5-checked) and the Valhalla image tag (`VALHALLA_IMAGE`; keep
+  in `pipeline/osm-extract.env`, shared with the basemap, md5-checked) and the Valhalla image tag (`VALHALLA_IMAGE`; keep
   `docker-compose.yml` on the same tag). Bump either deliberately, never to "latest".
 - **Elevation** (SRTM via `valhalla_build_elevation`) is fetched before the graph build so
   every edge carries grade; admin areas are built for country-specific access defaults.

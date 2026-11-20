@@ -1,16 +1,30 @@
 import { useEffect, useRef } from 'react'
 import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
+import { Protocol } from 'pmtiles'
+import { buildBasemapStyle, glyphsUrl, resolveBasemap } from '../lib/basemap.ts'
 import { INFRA_CLASSES, INFRA_COLOR } from '../lib/explain.ts'
 import { LAUNCH_REGION } from '../lib/region.ts'
 import { useTrip } from '../state/trip.ts'
 
-// Prototype basemap only (keyless, OSM-based). Replaced by our own Planetiler -> PMTiles
-// build per docs/architecture.md; never add a basemap that needs a client-side API key.
-// `VITE_BASEMAP_STYLE` overrides it at build time (the render smoke gate uses this to prove
-// it fails on a broken style).
-const PROTOTYPE_STYLE =
-  import.meta.env.VITE_BASEMAP_STYLE || 'https://tiles.openfreemap.org/styles/liberty'
+// Basemap: our own Planetiler → PMTiles build (`pipeline/build_tiles.sh` → public/basemap.pmtiles)
+// with the bike-first style from src/lib/basemap.ts. `VITE_BASEMAP=openfreemap` is the dev
+// fallback when no tiles are built; `VITE_BASEMAP_STYLE` overrides the style URL (the render
+// smoke gate uses it to prove it fails on a broken style). Never a basemap that needs a key.
+const BASEMAP = resolveBasemap(import.meta.env, import.meta.env.BASE_URL)
+
+function basemapStyle(): string | maplibregl.StyleSpecification {
+  if (BASEMAP.kind === 'style') return BASEMAP.url
+  const abs = (u: string) => new URL(u, window.location.href).href
+  return buildBasemapStyle({
+    pmtilesUrl: abs(BASEMAP.url),
+    glyphs: glyphsUrl(window.location.origin, import.meta.env.BASE_URL),
+  })
+}
+
+// PMTiles are read straight from the static file via HTTP range requests.
+const pmtilesProtocol = new Protocol()
+maplibregl.addProtocol('pmtiles', pmtilesProtocol.tile)
 
 // QA oracle for `npm run qa:smoke`: exposes the map and whether its `load` event fired.
 // Only present in dev or in a build made with VITE_QA_ORACLE=1, never in a normal build.
@@ -36,7 +50,7 @@ export default function MapView() {
     if (!container.current) return
     const map = new maplibregl.Map({
       container: container.current,
-      style: PROTOTYPE_STYLE,
+      style: basemapStyle(),
       center: [...LAUNCH_REGION.center],
       zoom: LAUNCH_REGION.defaultZoom,
       attributionControl: { compact: false },

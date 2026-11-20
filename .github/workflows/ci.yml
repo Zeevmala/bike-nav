@@ -16,9 +16,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Cache basemap inputs (pinned OSM extract + Planetiler sources)
+        uses: actions/cache@v4
+        with:
+          path: |
+            pipeline/.cache/*.osm.pbf
+            pipeline/.cache/sources
+          key: basemap-inputs-${{ hashFiles('pipeline/build_tiles.sh', 'pipeline/osm-extract.env') }}
+          # The extract is re-verified against the pinned md5 by build_tiles.sh anyway.
+          restore-keys: basemap-inputs-
+      - name: Build basemap (Planetiler → public/basemap.pmtiles)
+        run: npm run build:tiles
+      - name: Record basemap size
+        run: |
+          {
+            echo '### Basemap build'
+            echo '```'
+            cat pipeline/BUILD_INFO
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Chromium for the render smoke gate
         run: npx playwright-core install --with-deps chromium
-      - name: Render smoke gate
+      - name: Render smoke gate (own basemap)
         run: npm run qa:smoke
       - name: Upload smoke screenshot
         if: always()
@@ -26,4 +45,11 @@ jobs:
         with:
           name: qa-smoke
           path: scripts/qa/out/smoke.png
+          if-no-files-found: ignore
+      - name: Upload basemap BUILD_INFO
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: basemap-build-info
+          path: pipeline/BUILD_INFO
           if-no-files-found: ignore

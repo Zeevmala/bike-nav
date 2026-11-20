@@ -13,7 +13,7 @@ sprint history / PM log.
 
 React 19 + TypeScript (strict) + Vite · MapLibre GL JS 5 · Zustand · Vitest ·
 Valhalla (Docker, bicycle costing) · OSM via Geofabrik `israel-and-palestine` extract ·
-Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
+Planetiler → PMTiles for the basemap (OpenFreeMap only as a keyless dev fallback).
 
 ## Commands
 
@@ -22,8 +22,9 @@ Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
 | `npm run verify` | **The verifier** — `eslint .` → `vitest run` → `tsc -b && vite build`; exit 0 = green |
 | `npm run dev` | Vite dev server (http://localhost:5173) |
 | `npm test` | Unit tests only |
-| `npm run qa:smoke` | Render smoke gate — builds with the `window.__map` QA oracle, serves `vite preview`, headless Chromium (playwright-core) must see MapLibre `load` with 0 console/page errors; screenshot → `scripts/qa/out/smoke.png`. `VITE_BASEMAP_STYLE` overrides the style URL; `QA_CHROMIUM_PATH` picks a local Chromium. Runs in CI after verify |
-| `routing/build.sh` | Builds Valhalla bicycle tiles with elevation from the pinned Geofabrik `israel-and-palestine` extract (`EXTRACT_DATE`, YYMMDD) using the pinned image (`VALHALLA_IMAGE`); output in `routing/data/`, provenance in `routing/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
+| `npm run qa:smoke` | Render smoke gate — builds with the `window.__map` QA oracle, serves `vite preview`, headless Chromium (playwright-core) must see MapLibre `load` with 0 console/page errors; screenshot → `scripts/qa/out/smoke.png`. With the own basemap (default) it needs `public/basemap.pmtiles` and fails unless the PMTiles source rendered features. `VITE_BASEMAP_STYLE` overrides the style URL, `VITE_BASEMAP=openfreemap` uses the dev fallback; `QA_CHROMIUM_PATH` picks a local Chromium. Runs in CI after verify and the tile build |
+| `npm run build:tiles` | `pipeline/build_tiles.sh`: Planetiler (OpenMapTiles profile, pinned `PLANETILER_IMAGE`) on the pinned extract (`pipeline/osm-extract.env`, shared with routing) clipped to `BASEMAP_BBOX` (= `LAUNCH_REGION.bbox`) → `public/basemap.pmtiles`; provenance + size in `pipeline/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
+| `routing/build.sh` | Builds Valhalla bicycle tiles with elevation from the pinned Geofabrik `israel-and-palestine` extract (`EXTRACT_DATE`, YYMMDD, in `pipeline/osm-extract.env`) using the pinned image (`VALHALLA_IMAGE`); output in `routing/data/`, provenance in `routing/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
 | `docker compose -f routing/docker-compose.yml up -d` | Local Valhalla on http://localhost:8002 serving `routing/data/` |
 | `routing/smoke.sh` | Routing smoke: Habima → TAU `/route` with `costing=bicycle` must return a 4–15 km route (needs jq; `VALHALLA_URL` overrides) |
 | `npm run verify:routes` | **Golden-route gate** — for each O/D in `specs/golden-routes.json`: `/route` + `/trace_attributes` (edge_walk) on the local Valhalla; fails on no route, length over `maxKm`, motorway/trunk (trunk OK only on a separated track), a shape that does not re-match under strict bicycle costing (access/`bicycle=no`/wrong-way one-way), or a missing required street (Rothschild). Negative control (car + `use_highways: 1`) must be caught. Bicycle cases route with the rider profile (`src/lib/profile.ts` `ACTIVE_PROFILE`), which must beat Valhalla's default costing on the set (higher dedicated-infra share, ≤ 10% extra distance); a `use_roads` sweep and each case's explain breakdown are printed (informational). Report → `scripts/routes/out/report.json`; `VALHALLA_URL` overrides. Must pass on any routing/costing/graph change |
@@ -31,7 +32,7 @@ Planetiler → PMTiles for the basemap (prototype: OpenFreeMap, keyless).
 Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
 must be added to this table in the same commit that creates them.
 
-CI: `.github/workflows/ci.yml` runs `npm run verify` then `npm run qa:smoke` on every push and PR;
+CI: `.github/workflows/ci.yml` runs `npm run verify`, then `npm run build:tiles` and `npm run qa:smoke` on the own basemap, on every push and PR;
 `.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` → `npm run verify:routes`
 when `routing/**`, the golden set, the gate or costing (`src/lib/profile.ts`) changes.
 

@@ -5,11 +5,16 @@
 // with zero console errors and zero page errors. Always writes a screenshot to
 // scripts/qa/out/. Exit 0 = green.
 //
+// With our own basemap (the default) it also requires the PMTiles source to have rendered
+// features, so a blank map with a silently empty source cannot pass.
+//
 // Env:
+//   VITE_BASEMAP        'own' (default: public/basemap.pmtiles from pipeline/build_tiles.sh)
+//                       or 'openfreemap' (dev fallback)
 //   VITE_BASEMAP_STYLE  override the basemap style URL (e.g. a 404 to prove the gate fails)
 //   QA_TIMEOUT_MS       how long to wait for the map `load` event (default 45000)
 //   QA_CHROMIUM_PATH    use this Chromium binary instead of playwright-core's own
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, preview } from 'vite'
@@ -23,6 +28,18 @@ const timeout = Number(process.env.QA_TIMEOUT_MS ?? 45000)
 const port = 4179
 
 mkdirSync(outDir, { recursive: true })
+
+const ownBasemap = !process.env.VITE_BASEMAP_STYLE && (process.env.VITE_BASEMAP || 'own') === 'own'
+const pmtiles = join(root, 'public', 'basemap.pmtiles')
+let basemapLabel = process.env.VITE_BASEMAP_STYLE || process.env.VITE_BASEMAP || 'own'
+if (ownBasemap && !process.env.VITE_BASEMAP_URL) {
+  if (!existsSync(pmtiles)) {
+    console.error('qa:smoke FAIL · public/basemap.pmtiles is missing: run `npm run build:tiles`')
+    console.error('  (or VITE_BASEMAP=openfreemap npm run qa:smoke for the dev fallback)')
+    process.exit(1)
+  }
+  basemapLabel = `own PMTiles ${(statSync(pmtiles).size / 1e6).toFixed(1)} MB`
+}
 
 process.env.VITE_QA_ORACLE = '1'
 await build({ root, logLevel: 'warn', build: { outDir: distDir, emptyOutDir: true } })
@@ -56,6 +73,10 @@ try {
     if (msg.type() === 'error') fail(`console: ${msg.text()}`)
   })
   page.on('pageerror', (err) => fail(`pageerror: ${err.message}`))
+  // Name the URL behind a failed fetch (the console line alone does not say which).
+  page.on('response', (res) => {
+    if (res.status() >= 400) errors.push(`http ${res.status()}: ${res.url()}`)
+  })
 
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   try {
@@ -71,6 +92,13 @@ try {
     await page
       .waitForFunction(() => window.__map?.map.areTilesLoaded(), null, { timeout: 15000 })
       .catch(() => errors.push('tiles: not all tiles loaded within 15 s'))
+    if (ownBasemap) {
+      const n = await page.evaluate(
+        () => window.__map.map.queryRenderedFeatures().filter((f) => f.source === 'basemap').length,
+      )
+      if (n === 0) errors.push('basemap: PMTiles source rendered 0 features')
+      else console.log(`qa:smoke basemap rendered ${n} features`)
+    }
   } catch {
     if (errors.length === 0) {
       errors.push(`map: MapLibre 'load' event did not fire within ${timeout} ms`)
@@ -84,11 +112,11 @@ try {
   await new Promise((resolve) => server.httpServer.close(resolve))
 }
 
-const style = process.env.VITE_BASEMAP_STYLE || '(default prototype style)'
+const style = basemapLabel
 if (loaded && errors.length === 0) {
-  console.log(`qa:smoke PASS — map loaded, 0 console/page errors · style ${style} · ${shot}`)
+  console.log(`qa:smoke PASS — map loaded, 0 console/page errors · basemap ${style} · ${shot}`)
   process.exit(0)
 }
-console.error(`qa:smoke FAIL · style ${style} · screenshot ${shot}`)
+console.error(`qa:smoke FAIL · basemap ${style} · screenshot ${shot}`)
 for (const e of errors) console.error(`  - ${e}`)
 process.exit(1)

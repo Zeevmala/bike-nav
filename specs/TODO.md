@@ -63,11 +63,12 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       Accept: golden gate passes; dedicated-infra share rises vs default with ≤ 10% extra
       distance on the set.
       *(Done 2026-11-20: `src/lib/profile.ts` (tolerances → `bicycle_type`/`cycling_speed`/`use_roads`/`use_hills`/`avoid_bad_surfaces`, throws on out-of-range; `compareRuns` + `profileVerdict`; 7 tests) used by the app's `/route` and by `verify:routes`, which now fails unless `comfort-v0` beats Valhalla's default on dedicated share with ≤ 10% extra distance and prints a `use_roads` sweep. Live Routing CI: gate 13/13 (2 XFAIL), `use_roads` 0.15 chosen from the sweep: dedicated 44.7% → 46.2%, dedicated+lane 57.4% → 60.0%, distance −0.8% on the set; table in PROJECT_STATE.md.)*
-- [ ] Own basemap: `pipeline/build_tiles.sh` runs Planetiler (OpenMapTiles profile) on the
+- [x] Own basemap: `pipeline/build_tiles.sh` runs Planetiler (OpenMapTiles profile) on the
       same pinned extract clipped to the launch bbox → `basemap.pmtiles`; app loads it via
       the `pmtiles` protocol with a style that emphasises bike infrastructure. Output
       gitignored. Accept: file size recorded; app renders it with 0 console errors under
       `qa:smoke`; OpenFreeMap kept only as a dev fallback flag.
+      *(Done 2026-11-20: `pipeline/build_tiles.sh` (Planetiler 0.8.3 image, OMT profile, pinned extract shared via `pipeline/osm-extract.env`, launch bbox, z0–14) → `public/basemap.pmtiles` + `pipeline/BUILD_INFO` with size; `pmtiles://` + bike-first style in `src/lib/basemap.ts` (10 tests), self-hosted Noto glyphs; `VITE_BASEMAP=openfreemap` is the only OpenFreeMap path. `qa:smoke` requires rendered PMTiles features; verified locally on a synthetic OMT PMTiles (PASS, 0 errors; missing/404 tiles fail). Planetiler/Geofabrik are blocked in the sandbox, so the real build, its size and the smoke on it are the PR's CI run.)*
 
 ## Backlog (needs breakdown before queueing)
 

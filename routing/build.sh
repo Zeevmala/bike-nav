@@ -2,7 +2,8 @@
 # Build Valhalla bicycle routing tiles (with elevation) for the launch region.
 #
 # Inputs are pinned so every build is reproducible:
-#   - OSM: Geofabrik `israel-and-palestine` dated extract (EXTRACT_DATE, YYMMDD)
+#   - OSM: Geofabrik `israel-and-palestine` dated extract (EXTRACT_DATE, YYMMDD), pinned in
+#     pipeline/osm-extract.env
 #   - Engine: the Valhalla image tag in docker-compose.yml (VALHALLA_IMAGE)
 #   - Elevation: SRTM-derived tiles for ELEVATION_BBOX via valhalla_build_elevation
 # Everything generated lands in routing/data/ (gitignored). The extract date and
@@ -16,22 +17,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA="$HERE/data"
 
 # --- pins -------------------------------------------------------------------
-EXTRACT_DATE="${EXTRACT_DATE:-261118}"            # YYMMDD, Geofabrik dated file
-# md5 of the pinned extract, recorded when it was first verified against Geofabrik's
-# published .md5 (CI 2026-11-19/20). Pinned because Geofabrik's .md5 for this dated file
-# changed on 2026-11-20 while the file we built from did not; a republished file must be
-# a deliberate pin bump, not a silent input change. Set EXTRACT_MD5= (empty) when bumping
-# EXTRACT_DATE to fall back to Geofabrik's published .md5, then pin what it prints.
-EXTRACT_MD5="${EXTRACT_MD5-fff2d42677062d36f5c296b937bc8d4d}"
-REGION="asia/israel-and-palestine"
+# OSM extract pins (EXTRACT_DATE, EXTRACT_MD5, REGION, PBF_NAME, PBF_URL) are shared
+# with the basemap build; pipeline/osm-extract.env says why the md5 is pinned.
+# shellcheck source=../pipeline/osm-extract.env
+source "$HERE/../pipeline/osm-extract.env"
 VALHALLA_IMAGE="${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}"
 # lon/lat bbox of the extract (whole country: Valhalla needs elevation for every
 # edge it builds, not just the launch city). minx,miny,maxx,maxy
 ELEVATION_BBOX="${ELEVATION_BBOX:-34.0,29.4,35.95,33.45}"
 # ----------------------------------------------------------------------------
-
-PBF_NAME="israel-and-palestine-${EXTRACT_DATE}.osm.pbf"
-PBF_URL="https://download.geofabrik.de/${REGION}-${EXTRACT_DATE}.osm.pbf"
 
 log() { printf '\n[build] %s\n' "$*"; }
 

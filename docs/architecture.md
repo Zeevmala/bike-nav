@@ -13,7 +13,7 @@ native shells later if needed.
 | Routing engine | **Valhalla** (self-hosted, Docker) | locked | Dynamic per-request costing (no graph rebuild to retune), `bicycle` costing with `use_roads` / `use_hills` / `avoid_bad_surfaces`, `trace_attributes` for per-edge explanations. Runner-up: GraphHopper (custom models). |
 | Differentiator | **Cost function**: traffic stress, infrastructure type, surface, grade, barriers | locked | This is where we beat Google; it must be testable against a golden route set. |
 | Map client | **MapLibre GL JS** | locked | Open, vector, RTL plugin, PMTiles protocol. |
-| Basemap | **Planetiler → PMTiles** on static hosting; OpenFreeMap during prototype | locked (prototype now) | Own the cartography (bike infra emphasis); no tile API keys. |
+| Basemap | **Planetiler → PMTiles** on static hosting (`pipeline/build_tiles.sh`, OpenMapTiles schema, self-hosted Noto glyphs); OpenFreeMap only as a dev fallback flag | locked (own tiles since 2026-11-20) | Own the cartography (bike infra emphasis); no tile API keys. |
 | User data | Separate store from OSM-derived data | locked | ODbL share-alike boundary. |
 | Hosting / deploy | — | **open** | Private repo + Valhalla server rule out pure GitHub Pages. Decide before first public build. |
 | Geocoding (Hebrew/English search) | — | **open** | Candidates: self-hosted Photon or Nominatim on the same extract. |
