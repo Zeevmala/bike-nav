@@ -48,7 +48,7 @@ quality and explainability. See [`VISION.md`](VISION.md) and
 
 - `src/lib/profile.ts`: rider preferences as tolerances (traffic, hills, rough surface,
   speed, bike type) → Valhalla bicycle `costing_options`. `ACTIVE_PROFILE` = `comfort-v0`
-  (Hybrid, 18 km/h, `use_roads` 0.25, `use_hills` 0.4, `avoid_bad_surfaces` 0.5 vs Valhalla's
+  (Hybrid, 18 km/h, `use_roads` 0.15, `use_hills` 0.4, `avoid_bad_surfaces` 0.5 vs Valhalla's
   0.5 / 0.5 / 0.25). The app's `/route` requests and the golden gate both use it, so the gate
   checks what riders get.
 - `npm run verify:routes` now also routes every bicycle case under Valhalla's default
@@ -61,8 +61,24 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   had verified at 06:40 UTC (`fff2d426…`) did not. `routing/build.sh` now pins
   `EXTRACT_MD5` and only logs a differing published md5; the cache gained a `restore-keys`
   fallback so editing build.sh does not force a re-download of a republished file.
-- Live before/after: first measured by the PR's Routing CI run (Valhalla and Geofabrik are
-  blocked in the agent sandbox). Results: _pending CI_.
+- Live before/after (Routing CI 2026-11-20 12:39 UTC, extract 261118, 12 bicycle cases,
+  distance-weighted; baseline = Valhalla default bicycle costing):
+
+  | Costing | Dedicated | Dedicated + painted lane | Total distance |
+  |---|---|---|---|
+  | Valhalla default (`use_roads` 0.5) | 44.7% | 57.4% | 50.60 km |
+  | `use_roads` 0.4 | 42.4% | 54.6% | 49.84 km (−1.5%) |
+  | `use_roads` 0.25 | 45.0% | 57.7% | 50.18 km (−0.8%) |
+  | **`use_roads` 0.15 (comfort-v0)** | **46.2%** | **60.0%** | 50.18 km (−0.8%, worst case +0.4%) |
+  | `use_roads` 0.05 | 46.2% | 60.0% | 50.18 km |
+
+  (non-traffic knobs fixed at comfort-v0: `use_hills` 0.4, `avoid_bad_surfaces` 0.5)
+- Reading: accepted, but the lever is weak. `use_roads` saturates at ≤ 0.15, and the
+  surface/hill knobs alone make routes slightly *shorter* and less dedicated (0.4 is below
+  the default). Busy-road share stays high on azrieli-dizengoff-sq (46%), hahagana-neve-tzedek
+  (46%) and medina-gordon (37%): Valhalla's `use_roads` penalises roads roughly uniformly
+  and does not see traffic stress by class/lanes/speed. Real gains need the backlog LTS
+  model (OSM lanes/maxspeed/class → edge cost), not more knob tuning. F1/F2 unchanged.
 
 ## Iteration loop
 

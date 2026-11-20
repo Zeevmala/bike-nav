@@ -83,7 +83,9 @@ export const COMFORT_V0: Profile = {
   prefs: {
     bicycle: 'Hybrid',
     speedKmh: 18,
-    trafficTolerance: 0.25,
+    // Sweep on the golden set (Routing CI 2026-11-20): 0.25 → dedicated 45.0%, 0.15 → 46.2%,
+    // 0.05 → 46.2% (saturated), all at -0.8% distance vs Valhalla default (44.7%).
+    trafficTolerance: 0.15,
     hillTolerance: 0.4,
     roughSurfaceTolerance: 0.5,
   },

@@ -62,7 +62,7 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       before/after share of dedicated infrastructure and extra distance in PROJECT_STATE.md.
       Accept: golden gate passes; dedicated-infra share rises vs default with ≤ 10% extra
       distance on the set.
-      *(Done 2026-11-20: `src/lib/profile.ts` (tolerances → `bicycle_type`/`cycling_speed`/`use_roads`/`use_hills`/`avoid_bad_surfaces`, throws on out-of-range; `compareRuns` + `profileVerdict`; 7 tests) used by the app's `/route` and by `verify:routes`, which now fails unless `comfort-v0` beats Valhalla's default on dedicated share with ≤ 10% extra distance and prints a `use_roads` sweep. Runner checked against a mock Valhalla; live before/after is the PR's Routing CI run, recorded in PROJECT_STATE.md.)*
+      *(Done 2026-11-20: `src/lib/profile.ts` (tolerances → `bicycle_type`/`cycling_speed`/`use_roads`/`use_hills`/`avoid_bad_surfaces`, throws on out-of-range; `compareRuns` + `profileVerdict`; 7 tests) used by the app's `/route` and by `verify:routes`, which now fails unless `comfort-v0` beats Valhalla's default on dedicated share with ≤ 10% extra distance and prints a `use_roads` sweep. Live Routing CI: gate 13/13 (2 XFAIL), `use_roads` 0.15 chosen from the sweep: dedicated 44.7% → 46.2%, dedicated+lane 57.4% → 60.0%, distance −0.8% on the set; table in PROJECT_STATE.md.)*
 - [ ] Own basemap: `pipeline/build_tiles.sh` runs Planetiler (OpenMapTiles profile) on the
       same pinned extract clipped to the launch bbox → `basemap.pmtiles`; app loads it via
       the `pmtiles` protocol with a style that emphasises bike infrastructure. Output
