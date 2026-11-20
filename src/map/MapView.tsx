@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
+import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
 import { LAUNCH_REGION } from '../lib/region.ts'
+import { useTrip } from '../state/trip.ts'
 
 // Prototype basemap only (keyless, OSM-based). Replaced by our own Planetiler -> PMTiles
 // build per docs/architecture.md; never add a basemap that needs a client-side API key.
@@ -43,6 +45,9 @@ export default function MapView() {
       new maplibregl.GeolocateControl({ trackUserLocation: true }),
       'top-right',
     )
+    // A→B: taps set origin then destination; the trip store fetches the route.
+    map.on('click', (e) => useTrip.getState().tap([e.lngLat.lng, e.lngLat.lat]))
+    const unbindTrip = bindTripLayers(map)
     if (QA_ORACLE) {
       const oracle = { map, loaded: false }
       window.__map = oracle
@@ -51,10 +56,64 @@ export default function MapView() {
       })
     }
     return () => {
+      unbindTrip()
       if (window.__map?.map === map) delete window.__map
       map.remove()
     }
   }, [])
 
   return <div ref={container} style={{ position: 'absolute', inset: 0 }} aria-label="Map" />
+}
+
+const ROUTE_SOURCE = 'trip-route'
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+
+/** Mirror the trip store onto the map: origin/destination markers and the route line. */
+function bindTripLayers(map: maplibregl.Map): () => void {
+  const origin = new maplibregl.Marker({ color: '#1a7f37' })
+  const destination = new maplibregl.Marker({ color: '#cf222e' })
+
+  const ensureLayer = () => {
+    if (map.getSource(ROUTE_SOURCE)) return
+    map.addSource(ROUTE_SOURCE, { type: 'geojson', data: EMPTY })
+    map.addLayer({
+      id: 'trip-route-casing',
+      type: 'line',
+      source: ROUTE_SOURCE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 9 },
+    })
+    map.addLayer({
+      id: 'trip-route-line',
+      type: 'line',
+      source: ROUTE_SOURCE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#0969da', 'line-width': 5 },
+    })
+  }
+
+  const render = () => {
+    const { origin: o, destination: d, route } = useTrip.getState()
+    if (o) origin.setLngLat([...o]).addTo(map)
+    else origin.remove()
+    if (d) destination.setLngLat([...d]).addTo(map)
+    else destination.remove()
+    if (!map.isStyleLoaded() && !map.getSource(ROUTE_SOURCE)) return
+    ensureLayer()
+    const src = map.getSource(ROUTE_SOURCE) as maplibregl.GeoJSONSource
+    src.setData(
+      route
+        ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.coordinates } }
+        : EMPTY,
+    )
+  }
+
+  map.on('load', render)
+  const unsubscribe = useTrip.subscribe(render)
+  return () => {
+    unsubscribe()
+    map.off('load', render)
+    origin.remove()
+    destination.remove()
+  }
 }

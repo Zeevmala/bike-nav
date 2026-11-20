@@ -44,11 +44,12 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       deliberately bad request (`use_roads: 1`, motorway allowed) is caught; documented in
       CLAUDE.md commands.
       *(Done 2026-11-19: 12 O/D pairs + car/`use_highways: 1` negative control in `specs/golden-routes.json`; `npm run verify:routes` (route + edge_walk trace_attributes + strict bicycle re-match) in Routing CI; logic in `src/lib/golden.ts` with 15 tests; runner verified against a mock Valhalla (13/13, negative control caught). Live-graph run is the PR's Routing CI job — Geofabrik/ghcr blocked in the sandbox.)*
-- [ ] A→B routing in the app: tap to set origin and destination, request Valhalla
+- [x] A→B routing in the app: tap to set origin and destination, request Valhalla
       `bicycle` costing (URL from `VITE_ROUTING_URL`, default `http://localhost:8002`),
       draw the route, show distance and time. Pure request/decoding logic (polyline6 decode,
       request builder) in `src/lib/routing.ts` with tests. Accept: Habima → TAU route draws
       in dev; decode test against a known polyline; `npm run verify` green.
+      *(Done 2026-11-20: `src/lib/routing.ts` (polyline6 decode, `/route` GET builder, response parser, tap state machine; 16 tests incl. Google's reference polyline) + Zustand `src/state/trip.ts` + markers/route layer in MapView + Hebrew `TripPanel`; verified in dev with real clicks against a mock Valhalla serving a Habima → TAU shape (request had `costing=bicycle`, line rendered, "6.4 ק״מ · 26 דק׳" shown). Live Valhalla is blocked in the sandbox, so a live Habima → TAU draw is still to be eyeballed locally.)*
 - [ ] Explainable route v0: call `/trace_attributes` on the returned shape, colour route
       segments by infrastructure (dedicated cycleway / painted lane / shared quiet street /
       shared busy road) and show a breakdown bar (% of distance per class) + surface and

@@ -28,6 +28,10 @@ routing/smoke.sh                                   # Habima → TAU must route b
 npm run verify:routes                              # golden-route gate (12 TLV O/D pairs)
 ```
 
+- **In the app:** with Valhalla up, `npm run dev` and tap the map twice (origin, then
+  destination) to get a bicycle route with distance and riding time. The app calls
+  `VITE_ROUTING_URL` (default `http://localhost:8002`) with `GET /route?json=…` so the
+  browser sends no CORS preflight.
 - **Inputs are pinned:** Geofabrik `israel-and-palestine-<YYMMDD>.osm.pbf` (`EXTRACT_DATE`
   in `routing/build.sh`, md5-checked) and the Valhalla image tag (`VALHALLA_IMAGE`; keep
   `docker-compose.yml` on the same tag). Bump either deliberately, never to "latest".
