@@ -56,6 +56,11 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   infrastructure with ≤ 10% extra distance over the set (≥ 8 comparable cases). It prints a
   sweep of `use_roads` ∈ {0.4, 0.25, 0.15, 0.05} as tuning evidence; full numbers are in the
   `golden-routes-report` artifact (`profile`).
+- Routing CI went red on the profile push before reaching the gate: Geofabrik's published
+  `.md5` for the dated `261118` extract changed (now `1f5f812c…`) while the cached file we
+  had verified at 06:40 UTC (`fff2d426…`) did not. `routing/build.sh` now pins
+  `EXTRACT_MD5` and only logs a differing published md5; the cache gained a `restore-keys`
+  fallback so editing build.sh does not force a re-download of a republished file.
 - Live before/after: first measured by the PR's Routing CI run (Valhalla and Geofabrik are
   blocked in the agent sandbox). Results: _pending CI_.
 

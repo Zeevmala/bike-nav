@@ -36,6 +36,9 @@ jobs:
             routing/data/*.osm.pbf
             routing/data/elevation
           key: routing-inputs-${{ hashFiles('routing/build.sh') }}
+          # build.sh edits change the key; reuse the previous extract + elevation, which
+          # build.sh re-verifies against the pinned md5 anyway.
+          restore-keys: routing-inputs-
       - name: Build bicycle tiles
         run: routing/build.sh
       - name: Start Valhalla

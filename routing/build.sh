@@ -17,6 +17,12 @@ DATA="$HERE/data"
 
 # --- pins -------------------------------------------------------------------
 EXTRACT_DATE="${EXTRACT_DATE:-261118}"            # YYMMDD, Geofabrik dated file
+# md5 of the pinned extract, recorded when it was first verified against Geofabrik's
+# published .md5 (CI 2026-11-19/20). Pinned because Geofabrik's .md5 for this dated file
+# changed on 2026-11-20 while the file we built from did not; a republished file must be
+# a deliberate pin bump, not a silent input change. Set EXTRACT_MD5= (empty) when bumping
+# EXTRACT_DATE to fall back to Geofabrik's published .md5, then pin what it prints.
+EXTRACT_MD5="${EXTRACT_MD5-fff2d42677062d36f5c296b937bc8d4d}"
 REGION="asia/israel-and-palestine"
 VALHALLA_IMAGE="${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}"
 # lon/lat bbox of the extract (whole country: Valhalla needs elevation for every
@@ -53,15 +59,26 @@ if [[ ! -s "$DATA/$PBF_NAME" ]]; then
   mv "$DATA/$PBF_NAME.part" "$DATA/$PBF_NAME"
 fi
 PBF_MD5="$(md5sum "$DATA/$PBF_NAME" | cut -d' ' -f1)"
-if EXPECTED_MD5="$(curl -fsL --retry 3 "$PBF_URL.md5" | cut -d' ' -f1)" && [[ -n "$EXPECTED_MD5" ]]; then
+if [[ -n "$EXTRACT_MD5" ]]; then
+  if [[ "$EXTRACT_MD5" != "$PBF_MD5" ]]; then
+    echo "md5 mismatch for $PBF_NAME (got $PBF_MD5, pinned $EXTRACT_MD5)." >&2
+    echo "Geofabrik may have republished this dated extract; bump the pin deliberately." >&2
+    rm -f "$DATA/$PBF_NAME"
+    exit 1
+  fi
+  log "md5 ok, matches pin ($PBF_MD5)"
+  if PUBLISHED_MD5="$(curl -fsL --retry 3 "$PBF_URL.md5" | cut -d' ' -f1)" && [[ -n "$PUBLISHED_MD5" && "$PUBLISHED_MD5" != "$PBF_MD5" ]]; then
+    log "note: Geofabrik now publishes md5 $PUBLISHED_MD5 for this date (pinned file differs)"
+  fi
+elif EXPECTED_MD5="$(curl -fsL --retry 3 "$PBF_URL.md5" | cut -d' ' -f1)" && [[ -n "$EXPECTED_MD5" ]]; then
   if [[ "$EXPECTED_MD5" != "$PBF_MD5" ]]; then
     echo "md5 mismatch for $PBF_NAME (got $PBF_MD5, want $EXPECTED_MD5)" >&2
     rm -f "$DATA/$PBF_NAME"
     exit 1
   fi
-  log "md5 ok ($PBF_MD5)"
+  log "md5 ok against Geofabrik ($PBF_MD5); pin it as EXTRACT_MD5"
 else
-  log "no published md5 for $PBF_NAME; recording computed md5 only"
+  log "no pinned or published md5 for $PBF_NAME; recording computed md5 only"
 fi
 
 # 2. Pull the pinned engine ----------------------------------------------------
