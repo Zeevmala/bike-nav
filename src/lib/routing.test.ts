@@ -10,6 +10,7 @@ import {
   routeUrl,
 } from './routing.ts'
 import type { LngLat } from './region.ts'
+import { ACTIVE_PROFILE, toCostingOptions } from './profile.ts'
 
 const HABIMA: LngLat = [34.7799, 32.0727]
 const TAU: LngLat = [34.8044, 32.1133]
@@ -49,6 +50,13 @@ describe('buildRouteRequest / routeUrl', () => {
       { lat: 32.0727, lon: 34.7799, type: 'break' },
       { lat: 32.1133, lon: 34.8044, type: 'break' },
     ])
+  })
+
+  it('costs the route with the active rider profile', () => {
+    const req = buildRouteRequest(HABIMA, TAU)
+    expect(req.costing_options).toEqual({ bicycle: toCostingOptions(ACTIVE_PROFILE.prefs) })
+    const json = JSON.parse(decodeURIComponent(routeUrl('http://x', req).split('?json=')[1]))
+    expect(json.costing_options.bicycle.use_roads).toBe(ACTIVE_PROFILE.prefs.trafficTolerance)
   })
 
   it('rejects non-finite coordinates', () => {

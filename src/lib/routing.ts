@@ -7,6 +7,7 @@
  * `{lat, lon}` objects and polyline6 shapes with lat first; the conversion happens only here.
  */
 import type { LngLat } from './region.ts'
+import { ACTIVE_PROFILE, toCostingOptions, type BicycleCostingOptions } from './profile.ts'
 
 export const DEFAULT_ROUTING_URL = 'http://localhost:8002'
 
@@ -77,12 +78,20 @@ export function encodePolyline(coords: readonly (readonly [number, number])[], p
 export interface RouteRequest {
   locations: { lat: number; lon: number; type: 'break' }[]
   costing: 'bicycle'
+  costing_options: { bicycle: BicycleCostingOptions }
   units: 'kilometers'
   directions_type: 'none'
 }
 
-/** Build a Valhalla `/route` request body for a bicycle trip from origin to destination. */
-export function buildRouteRequest(origin: LngLat, destination: LngLat): RouteRequest {
+/**
+ * Build a Valhalla `/route` request body for a bicycle trip from origin to destination,
+ * costed with our rider profile (src/lib/profile.ts), the same one the golden gate checks.
+ */
+export function buildRouteRequest(
+  origin: LngLat,
+  destination: LngLat,
+  costingOptions: BicycleCostingOptions = toCostingOptions(ACTIVE_PROFILE.prefs),
+): RouteRequest {
   for (const p of [origin, destination]) {
     if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) {
       throw new Error(`routing: non-finite coordinate ${JSON.stringify(p)}`)
@@ -91,6 +100,7 @@ export function buildRouteRequest(origin: LngLat, destination: LngLat): RouteReq
   return {
     locations: [origin, destination].map(([lng, lat]) => ({ lat, lon: lng, type: 'break' as const })),
     costing: 'bicycle',
+    costing_options: { bicycle: costingOptions },
     units: 'kilometers',
     // Turn-by-turn text is a later queue item; the shape and summary are enough here.
     directions_type: 'none',

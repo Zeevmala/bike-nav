@@ -6,6 +6,10 @@
  * Shapes from a non-bicycle request are additionally map-matched under bicycle costing; a
  * failed match or ways the bicycle match will not use (access, bicycle=no, motorway) count
  * as not bike-traversable (edge_walk does not enforce access; see src/lib/golden.ts).
+ * Bicycle cases are routed with the app's rider profile (src/lib/profile.ts ACTIVE_PROFILE;
+ * a case's own costingOptions win). The profile must also beat Valhalla's default bicycle
+ * costing on the set (more distance on dedicated infrastructure, ≤ 10% extra distance);
+ * PROFILE_SWEEP candidates are measured too and printed as tuning evidence.
  * Negative controls are deliberately bad requests the gate must catch. Cases with listed
  * knownFailures report XFAIL (quality findings only; legality violations always fail).
  *
@@ -31,7 +35,18 @@ import {
   type TraceEdge,
   type Violation,
 } from '../../src/lib/golden.ts'
-import { buildExplainTraceRequest, explain } from '../../src/lib/explain.ts'
+import { buildExplainTraceRequest, explain, type Explanation } from '../../src/lib/explain.ts'
+import {
+  ACTIVE_PROFILE,
+  compareRuns,
+  formatComparison,
+  PROFILE_SWEEP,
+  profileVerdict,
+  toCostingOptions,
+  type BicycleCostingOptions,
+  type ProfileComparison,
+  type ProfileRun,
+} from '../../src/lib/profile.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const URL_BASE = process.env.VALHALLA_URL ?? 'http://localhost:8002'
@@ -70,17 +85,44 @@ async function waitForService(): Promise<void> {
  * Explainable-route evidence on the live graph (informational, never fails the gate):
  * the same infrastructure breakdown the app shows, for each bicycle case.
  */
-async function explainLine(shape: string): Promise<string> {
+async function explainShape(shape: string): Promise<{ x: Explanation | null; line: string }> {
   try {
     const x = explain((await post('/trace_attributes', buildExplainTraceRequest(shape))).json)
     const sum = x.infra.reduce((s, r) => s + r.pct, 0)
-    return `${x.infra.map((r) => `${r.key} ${r.pct.toFixed(1)}%`).join(' · ')} (Σ ${sum.toFixed(2)}%)`
+    return { x, line: `${x.infra.map((r) => `${r.key} ${r.pct.toFixed(1)}%`).join(' · ')} (Σ ${sum.toFixed(2)}%)` }
   } catch (err) {
-    return `explain failed: ${err instanceof Error ? err.message : String(err)}`
+    return { x: null, line: `explain failed: ${err instanceof Error ? err.message : String(err)}` }
   }
 }
 
-async function observe(c: GoldenCase): Promise<{ obs: CaseObservation; streets: string[]; explain?: string }> {
+function profileRun(caseId: string, km: number | null, x: Explanation | null): ProfileRun {
+  const kmOf = (...keys: string[]) => (x ? x.infra.filter((r) => keys.includes(r.key)).reduce((s, r) => s + r.km, 0) : null)
+  return {
+    caseId,
+    km,
+    dedicatedKm: kmOf('dedicated'),
+    bikeInfraKm: kmOf('dedicated', 'lane'),
+    edgeKm: x ? x.infra.reduce((s, r) => s + r.km, 0) : null,
+  }
+}
+
+/** A bicycle case under the given costing options (undefined = Valhalla defaults). */
+function withOptions(c: GoldenCase, options: BicycleCostingOptions | undefined): GoldenCase {
+  const merged = { ...(options ?? {}), ...(c.costingOptions ?? {}) }
+  return { ...c, costingOptions: Object.keys(merged).length ? merged : undefined }
+}
+
+/** Route + infrastructure breakdown only (no legality checks): baseline and sweep runs. */
+async function measure(c: GoldenCase): Promise<ProfileRun> {
+  const route = await post('/route', buildRouteRequest(c))
+  const trip = route.json.trip as { status: number; summary: { length: number }; legs: { shape: string }[] } | undefined
+  if (!route.ok || !trip || trip.status !== 0 || trip.legs.length !== 1) return profileRun(c.id, null, null)
+  return profileRun(c.id, trip.summary.length, (await explainShape(trip.legs[0].shape)).x)
+}
+
+async function observe(
+  c: GoldenCase,
+): Promise<{ obs: CaseObservation; streets: string[]; explain?: string; run?: ProfileRun }> {
   const costing = c.costing ?? 'bicycle'
   const route = await post('/route', buildRouteRequest(c))
   const trip = route.json.trip as
@@ -107,10 +149,12 @@ async function observe(c: GoldenCase): Promise<{ obs: CaseObservation; streets: 
       error: bike.ok ? undefined : errText(bike.json),
     }))
   }
+  const ex = costing === 'bicycle' ? await explainShape(shape) : undefined
   return {
     obs: { routeKm: trip.summary.length, edges, bikeTraversable, bikeTraversableError },
     streets: topStreetNames(edges),
-    explain: costing === 'bicycle' ? await explainLine(shape) : undefined,
+    explain: ex?.line,
+    run: ex ? profileRun(c.id, trip.summary.length, ex.x) : undefined,
   }
 }
 
@@ -135,9 +179,14 @@ async function main(): Promise<number> {
   }
   await waitForService()
 
+  const isBike = (c: GoldenCase) => (c.costing ?? 'bicycle') === 'bicycle'
+  const active = toCostingOptions(ACTIVE_PROFILE.prefs)
   const rows: Row[] = []
-  for (const c of set.cases) {
-    const { obs, streets, explain: explainSummary } = await observe(c)
+  const activeRuns: ProfileRun[] = []
+  for (const c0 of set.cases) {
+    const c = isBike(c0) ? withOptions(c0, active) : c0
+    const { obs, streets, explain: explainSummary, run } = await observe(c)
+    if (run) activeRuns.push(run)
     const violations = evaluateCase(set, c, obs)
     const { outcome, stale } = classifyCase(c, violations)
     const tag = outcome === 'pass' ? 'PASS' : outcome === 'xfail' ? 'XFAIL' : 'FAIL'
@@ -159,18 +208,49 @@ async function main(): Promise<number> {
     if (r.explain) console.log(`         explain: ${r.explain}`)
     if (r.stale.length) console.log(`         known finding no longer occurs (remove it): ${r.stale.join(', ')}`)
   }
+
+  // Cost profile vs Valhalla's default bicycle costing on the same bicycle cases.
+  const bikeCases = set.cases.filter(isBike)
+  const baseline: ProfileRun[] = []
+  for (const c of bikeCases) baseline.push(await measure(withOptions(c, undefined)))
+  const activeCmp = compareRuns(baseline, activeRuns)
+  const verdict = profileVerdict(activeCmp)
+  const sweep: { id: string; options: BicycleCostingOptions; cmp: ProfileComparison }[] = []
+  for (const p of PROFILE_SWEEP) {
+    const options = toCostingOptions(p.prefs)
+    const runs: ProfileRun[] = []
+    for (const c of bikeCases) runs.push(await measure(withOptions(c, options)))
+    sweep.push({ id: p.id, options, cmp: compareRuns(baseline, runs) })
+  }
+  console.log(`\nCost profile vs Valhalla default bicycle costing (${bikeCases.length} bicycle cases):`)
+  console.log(`  ${formatComparison(ACTIVE_PROFILE.id, activeCmp)}  ${verdict.ok ? 'ACCEPT' : `REJECT: ${verdict.reasons.join('; ')}`}`)
+  console.log(`  active options: ${JSON.stringify(active)}`)
+  console.log('  sweep (informational):')
+  for (const s of sweep) console.log(`    ${formatComparison(s.id, s.cmp)}  ${profileVerdict(s.cmp).ok ? 'ok' : 'x'}`)
+  if (activeCmp.skipped.length) console.log(`  not comparable: ${activeCmp.skipped.join(', ')}`)
+
   const failed = rows.filter((r) => !r.pass)
   const outDir = resolve(root, 'scripts/routes/out')
   mkdirSync(outDir, { recursive: true })
   writeFileSync(
     resolve(outDir, 'report.json'),
-    JSON.stringify({ valhalla: URL_BASE, at: new Date().toISOString(), rows }, null, 2),
+    JSON.stringify(
+      {
+        valhalla: URL_BASE,
+        at: new Date().toISOString(),
+        rows,
+        profile: { id: ACTIVE_PROFILE.id, options: active, comparison: activeCmp, verdict, baseline, runs: activeRuns, sweep },
+      },
+      null,
+      2,
+    ),
   )
   const xfail = rows.filter((r) => r.tag === 'XFAIL').length
   console.log(
     `\n${rows.length - failed.length}/${rows.length} passed${xfail ? ` (${xfail} as known findings)` : ''} (${set.cases.length} cases, ${set.negativeControls.length} negative controls)`,
   )
-  return failed.length ? 1 : 0
+  if (!verdict.ok) console.log(`FAIL  cost profile ${ACTIVE_PROFILE.id}: ${verdict.reasons.join('; ')}`)
+  return failed.length || !verdict.ok ? 1 : 0
 }
 
 main().then(

@@ -44,6 +44,21 @@ quality and explainability. See [`VISION.md`](VISION.md) and
     `missing-required-street`) may be listed. Legality kinds always fail. A finding that
     stops occurring is printed as stale. F1/F2 are inputs to "Cost profile v0".
 
+## Cost profile v0 (factory tick 2026-11-20)
+
+- `src/lib/profile.ts`: rider preferences as tolerances (traffic, hills, rough surface,
+  speed, bike type) → Valhalla bicycle `costing_options`. `ACTIVE_PROFILE` = `comfort-v0`
+  (Hybrid, 18 km/h, `use_roads` 0.25, `use_hills` 0.4, `avoid_bad_surfaces` 0.5 vs Valhalla's
+  0.5 / 0.5 / 0.25). The app's `/route` requests and the golden gate both use it, so the gate
+  checks what riders get.
+- `npm run verify:routes` now also routes every bicycle case under Valhalla's default
+  costing and fails unless the profile raises the distance-weighted share of dedicated
+  infrastructure with ≤ 10% extra distance over the set (≥ 8 comparable cases). It prints a
+  sweep of `use_roads` ∈ {0.4, 0.25, 0.15, 0.05} as tuning evidence; full numbers are in the
+  `golden-routes-report` artifact (`profile`).
+- Live before/after: first measured by the PR's Routing CI run (Valhalla and Geofabrik are
+  blocked in the agent sandbox). Results: _pending CI_.
+
 ## Iteration loop
 
 Human / sprint cadence:

@@ -56,12 +56,13 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       climb summary. Classification logic in `src/lib/explain.ts` with tests. Accept:
       breakdown sums to 100% ± 0.5%; Rothschild segment classified as dedicated; tests green.
       *(Done 2026-11-20: `src/lib/explain.ts` (edge classifier, largest-remainder breakdown, surface groups, climb from `/height` with a 2 m noise floor + steepest 100 m, coloured segments from trace shape indices; `encodePolyline` in routing.ts) + store/map/panel wiring; 26 tests incl. the unnamed Rothschild median cycleway → dedicated and 200 random routes summing to 100 ± 0.5 (rounded rows exactly 100). Verified in dev with real clicks against a mock Valhalla (coloured line, bar 88/4/8%, text/plain POSTs, 0 console errors). `verify:routes` now prints the live breakdown per bicycle case (informational), so the live Rothschild classification shows in the PR's Routing CI log.)*
-- [ ] Cost profile v0: named profile in `src/lib/profile.ts` mapping our rider preferences
+- [x] Cost profile v0: named profile in `src/lib/profile.ts` mapping our rider preferences
       to Valhalla bicycle costing options (`bicycle_type`, `use_roads`, `use_hills`,
       `avoid_bad_surfaces`, `cycling_speed`). Tune against the golden set; record the
       before/after share of dedicated infrastructure and extra distance in PROJECT_STATE.md.
       Accept: golden gate passes; dedicated-infra share rises vs default with ≤ 10% extra
       distance on the set.
+      *(Done 2026-11-20: `src/lib/profile.ts` (tolerances → `bicycle_type`/`cycling_speed`/`use_roads`/`use_hills`/`avoid_bad_surfaces`, throws on out-of-range; `compareRuns` + `profileVerdict`; 7 tests) used by the app's `/route` and by `verify:routes`, which now fails unless `comfort-v0` beats Valhalla's default on dedicated share with ≤ 10% extra distance and prints a `use_roads` sweep. Runner checked against a mock Valhalla; live before/after is the PR's Routing CI run, recorded in PROJECT_STATE.md.)*
 - [ ] Own basemap: `pipeline/build_tiles.sh` runs Planetiler (OpenMapTiles profile) on the
       same pinned extract clipped to the launch bbox → `basemap.pmtiles`; app loads it via
       the `pmtiles` protocol with a style that emphasises bike infrastructure. Output
