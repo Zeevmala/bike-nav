@@ -45,6 +45,11 @@ if [[ ! -s "$PBF" && -s "$ROOT/routing/data/$PBF_NAME" ]]; then
   log "reusing routing/data/$PBF_NAME"
   cp "$ROOT/routing/data/$PBF_NAME" "$PBF"
 fi
+# A cached copy that no longer matches the pin (bumped deliberately) is re-downloaded once.
+if [[ -s "$PBF" && -n "$EXTRACT_MD5" && "$(md5sum "$PBF" | cut -d' ' -f1)" != "$EXTRACT_MD5" ]]; then
+  log "cached $PBF_NAME does not match the pinned md5; re-downloading"
+  rm -f "$PBF"
+fi
 if [[ ! -s "$PBF" ]]; then
   log "downloading $PBF_URL"
   curl -fL --retry 3 -o "$PBF.part" "$PBF_URL" || {

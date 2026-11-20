@@ -93,7 +93,13 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   behind `VITE_BASEMAP=openfreemap`.
 - `qa:smoke` now fails unless the PMTiles source rendered features (and fails fast with a
   hint when the file is missing). Local proof on a synthetic OMT-schema PMTiles: PASS,
-  25 basemap features, 0 errors; a 404 tile URL fails. CI builds the real basemap and smokes it.
+  25 basemap features, 0 errors; a 404 tile URL fails. Live CI (2026-11-20 18:50 UTC):
+  Planetiler 0.8.3 built **6.4 MB** (6,440,927 bytes) for the launch bbox; `qa:smoke` PASS
+  with 10,123 rendered basemap features, 0 console errors.
+- Input change: Geofabrik republished the 261118 extract itself on 2026-11-20 (old md5
+  fff2d426… no longer served; now 1f5f812c…). The shared pin was bumped deliberately, and both
+  build scripts now re-download a cached copy that no longer matches the pin instead of
+  failing. Routing graph and golden gate re-run on the new bytes in the PR's Routing CI.
 - Gap: painted lanes (`cycleway=lane` on roads) are not in the OpenMapTiles schema, so the
   basemap shows only dedicated paths; showing lanes needs a custom Planetiler profile.
 

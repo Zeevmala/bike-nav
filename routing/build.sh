@@ -43,11 +43,18 @@ vrun() {
 }
 
 # 1. OSM extract (pinned date, checksum-verified) ------------------------------
+# A cached copy that no longer matches the pin (the pin was bumped deliberately) is
+# dropped and re-downloaded once; the fresh file must then match the pin.
+if [[ -s "$DATA/$PBF_NAME" && -n "$EXTRACT_MD5" ]] &&
+   [[ "$(md5sum "$DATA/$PBF_NAME" | cut -d' ' -f1)" != "$EXTRACT_MD5" ]]; then
+  log "cached $PBF_NAME does not match the pinned md5; re-downloading"
+  rm -f "$DATA/$PBF_NAME"
+fi
 if [[ ! -s "$DATA/$PBF_NAME" ]]; then
   log "downloading $PBF_URL"
   curl -fL --retry 3 -o "$DATA/$PBF_NAME.part" "$PBF_URL" || {
     echo "Could not download the pinned extract ($EXTRACT_DATE). Geofabrik prunes old" >&2
-    echo "dated files; bump EXTRACT_DATE in routing/build.sh deliberately." >&2
+    echo "dated files; bump EXTRACT_DATE in pipeline/osm-extract.env deliberately." >&2
     exit 1
   }
   mv "$DATA/$PBF_NAME.part" "$DATA/$PBF_NAME"

@@ -68,7 +68,7 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       the `pmtiles` protocol with a style that emphasises bike infrastructure. Output
       gitignored. Accept: file size recorded; app renders it with 0 console errors under
       `qa:smoke`; OpenFreeMap kept only as a dev fallback flag.
-      *(Done 2026-11-20: `pipeline/build_tiles.sh` (Planetiler 0.8.3 image, OMT profile, pinned extract shared via `pipeline/osm-extract.env`, launch bbox, z0–14) → `public/basemap.pmtiles` + `pipeline/BUILD_INFO` with size; `pmtiles://` + bike-first style in `src/lib/basemap.ts` (10 tests), self-hosted Noto glyphs; `VITE_BASEMAP=openfreemap` is the only OpenFreeMap path. `qa:smoke` requires rendered PMTiles features; verified locally on a synthetic OMT PMTiles (PASS, 0 errors; missing/404 tiles fail). Planetiler/Geofabrik are blocked in the sandbox, so the real build, its size and the smoke on it are the PR's CI run.)*
+      *(Done 2026-11-20: `pipeline/build_tiles.sh` (Planetiler 0.8.3 image, OMT profile, pinned extract shared via `pipeline/osm-extract.env`, launch bbox, z0–14) → `public/basemap.pmtiles` + `pipeline/BUILD_INFO` with size; `pmtiles://` + bike-first style in `src/lib/basemap.ts` (10 tests), self-hosted Noto glyphs; `VITE_BASEMAP=openfreemap` is the only OpenFreeMap path. `qa:smoke` requires rendered PMTiles features; verified locally on a synthetic OMT PMTiles (PASS, 0 errors; missing/404 tiles fail). Live CI 2026-11-20 18:50 UTC: real build 6.4 MB (6,440,927 bytes, extract 261118 md5 1f5f812c…), `qa:smoke` PASS on it with 10,123 rendered basemap features and 0 console errors.)*
 
 ## Backlog (needs breakdown before queueing)
 
