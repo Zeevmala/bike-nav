@@ -45,6 +45,35 @@ export function decodePolyline(encoded: string, precision = 6): [number, number]
   return coords
 }
 
+/**
+ * Encode GeoJSON [lng, lat] pairs as a Google-style polyline (lat first, like Valhalla).
+ * Inverse of decodePolyline at the same precision.
+ */
+export function encodePolyline(coords: readonly (readonly [number, number])[], precision = 6): string {
+  const factor = 10 ** precision
+  let out = ''
+  let prevLat = 0
+  let prevLng = 0
+  const put = (delta: number) => {
+    // Zig-zag sign encoding without `<<`, which would overflow 32 bits at precision 6.
+    let v = delta < 0 ? -delta * 2 - 1 : delta * 2
+    while (v >= 0x20) {
+      out += String.fromCharCode((0x20 | v % 0x20) + 63)
+      v = Math.floor(v / 0x20)
+    }
+    out += String.fromCharCode(v + 63)
+  }
+  for (const [lng, lat] of coords) {
+    const iLat = Math.round(lat * factor)
+    const iLng = Math.round(lng * factor)
+    put(iLat - prevLat)
+    put(iLng - prevLng)
+    prevLat = iLat
+    prevLng = iLng
+  }
+  return out
+}
+
 export interface RouteRequest {
   locations: { lat: number; lon: number; type: 'break' }[]
   costing: 'bicycle'

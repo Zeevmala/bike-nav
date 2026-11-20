@@ -31,6 +31,7 @@ import {
   type TraceEdge,
   type Violation,
 } from '../../src/lib/golden.ts'
+import { buildExplainTraceRequest, explain } from '../../src/lib/explain.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const URL_BASE = process.env.VALHALLA_URL ?? 'http://localhost:8002'
@@ -65,7 +66,21 @@ async function waitForService(): Promise<void> {
   throw new Error(`Valhalla not reachable at ${URL_BASE}`)
 }
 
-async function observe(c: GoldenCase): Promise<{ obs: CaseObservation; streets: string[] }> {
+/**
+ * Explainable-route evidence on the live graph (informational, never fails the gate):
+ * the same infrastructure breakdown the app shows, for each bicycle case.
+ */
+async function explainLine(shape: string): Promise<string> {
+  try {
+    const x = explain((await post('/trace_attributes', buildExplainTraceRequest(shape))).json)
+    const sum = x.infra.reduce((s, r) => s + r.pct, 0)
+    return `${x.infra.map((r) => `${r.key} ${r.pct.toFixed(1)}%`).join(' · ')} (Σ ${sum.toFixed(2)}%)`
+  } catch (err) {
+    return `explain failed: ${err instanceof Error ? err.message : String(err)}`
+  }
+}
+
+async function observe(c: GoldenCase): Promise<{ obs: CaseObservation; streets: string[]; explain?: string }> {
   const costing = c.costing ?? 'bicycle'
   const route = await post('/route', buildRouteRequest(c))
   const trip = route.json.trip as
@@ -95,6 +110,7 @@ async function observe(c: GoldenCase): Promise<{ obs: CaseObservation; streets: 
   return {
     obs: { routeKm: trip.summary.length, edges, bikeTraversable, bikeTraversableError },
     streets: topStreetNames(edges),
+    explain: costing === 'bicycle' ? await explainLine(shape) : undefined,
   }
 }
 
@@ -107,6 +123,7 @@ interface Row {
   violations: Violation[]
   stale: string[]
   streets: string[]
+  explain?: string
 }
 
 async function main(): Promise<number> {
@@ -120,11 +137,11 @@ async function main(): Promise<number> {
 
   const rows: Row[] = []
   for (const c of set.cases) {
-    const { obs, streets } = await observe(c)
+    const { obs, streets, explain: explainSummary } = await observe(c)
     const violations = evaluateCase(set, c, obs)
     const { outcome, stale } = classifyCase(c, violations)
     const tag = outcome === 'pass' ? 'PASS' : outcome === 'xfail' ? 'XFAIL' : 'FAIL'
-    rows.push({ id: c.id, kind: 'case', km: obs.routeKm, pass: outcome !== 'fail', tag, violations, stale, streets })
+    rows.push({ id: c.id, kind: 'case', km: obs.routeKm, pass: outcome !== 'fail', tag, violations, stale, streets, explain: explainSummary })
   }
   for (const n of set.negativeControls) {
     const { obs, streets } = await observe(n)
@@ -139,6 +156,7 @@ async function main(): Promise<number> {
     const detail = r.violations.map((v) => `${v.kind} (${v.detail})`).join('; ')
     console.log(`${r.tag.padEnd(5)}  ${km}  ${r.id}${detail || what ? `  ${what}${detail}` : ''}`)
     if (r.tag !== 'PASS' && r.streets.length) console.log(`         via ${r.streets.join(' · ')}`)
+    if (r.explain) console.log(`         explain: ${r.explain}`)
     if (r.stale.length) console.log(`         known finding no longer occurs (remove it): ${r.stale.join(', ')}`)
   }
   const failed = rows.filter((r) => !r.pass)

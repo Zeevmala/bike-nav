@@ -50,11 +50,12 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       request builder) in `src/lib/routing.ts` with tests. Accept: Habima → TAU route draws
       in dev; decode test against a known polyline; `npm run verify` green.
       *(Done 2026-11-20: `src/lib/routing.ts` (polyline6 decode, `/route` GET builder, response parser, tap state machine; 16 tests incl. Google's reference polyline) + Zustand `src/state/trip.ts` + markers/route layer in MapView + Hebrew `TripPanel`; verified in dev with real clicks against a mock Valhalla serving a Habima → TAU shape (request had `costing=bicycle`, line rendered, "6.4 ק״מ · 26 דק׳" shown). Live Valhalla is blocked in the sandbox, so a live Habima → TAU draw is still to be eyeballed locally.)*
-- [ ] Explainable route v0: call `/trace_attributes` on the returned shape, colour route
+- [x] Explainable route v0: call `/trace_attributes` on the returned shape, colour route
       segments by infrastructure (dedicated cycleway / painted lane / shared quiet street /
       shared busy road) and show a breakdown bar (% of distance per class) + surface and
       climb summary. Classification logic in `src/lib/explain.ts` with tests. Accept:
       breakdown sums to 100% ± 0.5%; Rothschild segment classified as dedicated; tests green.
+      *(Done 2026-11-20: `src/lib/explain.ts` (edge classifier, largest-remainder breakdown, surface groups, climb from `/height` with a 2 m noise floor + steepest 100 m, coloured segments from trace shape indices; `encodePolyline` in routing.ts) + store/map/panel wiring; 26 tests incl. the unnamed Rothschild median cycleway → dedicated and 200 random routes summing to 100 ± 0.5 (rounded rows exactly 100). Verified in dev with real clicks against a mock Valhalla (coloured line, bar 88/4/8%, text/plain POSTs, 0 console errors). `verify:routes` now prints the live breakdown per bicycle case (informational), so the live Rothschild classification shows in the PR's Routing CI log.)*
 - [ ] Cost profile v0: named profile in `src/lib/profile.ts` mapping our rider preferences
       to Valhalla bicycle costing options (`bicycle_type`, `use_roads`, `use_hills`,
       `avoid_bad_surfaces`, `cycling_speed`). Tune against the golden set; record the

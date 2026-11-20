@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
+import { INFRA_CLASSES, INFRA_COLOR } from '../lib/explain.ts'
 import { LAUNCH_REGION } from '../lib/region.ts'
 import { useTrip } from '../state/trip.ts'
 
@@ -88,12 +89,21 @@ function bindTripLayers(map: maplibregl.Map): () => void {
       type: 'line',
       source: ROUTE_SOURCE,
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#0969da', 'line-width': 5 },
+      // Coloured by infrastructure class once the explanation arrives; plain blue before.
+      paint: {
+        'line-color': [
+          'match',
+          ['get', 'infra'],
+          ...INFRA_CLASSES.flatMap((k) => [k, INFRA_COLOR[k]]),
+          '#0969da',
+        ] as unknown as maplibregl.ExpressionSpecification,
+        'line-width': 5,
+      },
     })
   }
 
   const render = () => {
-    const { origin: o, destination: d, route } = useTrip.getState()
+    const { origin: o, destination: d, route, explanation } = useTrip.getState()
     if (o) origin.setLngLat([...o]).addTo(map)
     else origin.remove()
     if (d) destination.setLngLat([...d]).addTo(map)
@@ -101,11 +111,23 @@ function bindTripLayers(map: maplibregl.Map): () => void {
     if (!map.isStyleLoaded() && !map.getSource(ROUTE_SOURCE)) return
     ensureLayer()
     const src = map.getSource(ROUTE_SOURCE) as maplibregl.GeoJSONSource
-    src.setData(
-      route
-        ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.coordinates } }
-        : EMPTY,
-    )
+    let data: FeatureCollection = EMPTY
+    if (route && explanation?.segments.length) {
+      data = {
+        type: 'FeatureCollection',
+        features: explanation.segments.map((s) => ({
+          type: 'Feature',
+          properties: { infra: s.infra, surface: s.surface, names: s.names.join(', '), km: s.km },
+          geometry: { type: 'LineString', coordinates: s.coordinates },
+        })),
+      }
+    } else if (route) {
+      data = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.coordinates } }],
+      }
+    }
+    src.setData(data)
   }
 
   map.on('load', render)
