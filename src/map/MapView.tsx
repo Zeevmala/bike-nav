@@ -1,10 +1,40 @@
 import { useEffect, useRef } from 'react'
+import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
+import { Protocol } from 'pmtiles'
+import { buildBasemapStyle, glyphsUrl, resolveBasemap } from '../lib/basemap.ts'
+import { INFRA_CLASSES, INFRA_COLOR } from '../lib/explain.ts'
 import { LAUNCH_REGION } from '../lib/region.ts'
+import { useTrip } from '../state/trip.ts'
 
-// Prototype basemap only (keyless, OSM-based). Replaced by our own Planetiler -> PMTiles
-// build per docs/architecture.md; never add a basemap that needs a client-side API key.
-const PROTOTYPE_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
+// Basemap: our own Planetiler → PMTiles build (`pipeline/build_tiles.sh` → public/basemap.pmtiles)
+// with the bike-first style from src/lib/basemap.ts. `VITE_BASEMAP=openfreemap` is the dev
+// fallback when no tiles are built; `VITE_BASEMAP_STYLE` overrides the style URL (the render
+// smoke gate uses it to prove it fails on a broken style). Never a basemap that needs a key.
+const BASEMAP = resolveBasemap(import.meta.env, import.meta.env.BASE_URL)
+
+function basemapStyle(): string | maplibregl.StyleSpecification {
+  if (BASEMAP.kind === 'style') return BASEMAP.url
+  const abs = (u: string) => new URL(u, window.location.href).href
+  return buildBasemapStyle({
+    pmtilesUrl: abs(BASEMAP.url),
+    glyphs: glyphsUrl(window.location.origin, import.meta.env.BASE_URL),
+  })
+}
+
+// PMTiles are read straight from the static file via HTTP range requests.
+const pmtilesProtocol = new Protocol()
+maplibregl.addProtocol('pmtiles', pmtilesProtocol.tile)
+
+// QA oracle for `npm run qa:smoke`: exposes the map and whether its `load` event fired.
+// Only present in dev or in a build made with VITE_QA_ORACLE=1, never in a normal build.
+const QA_ORACLE = import.meta.env.DEV || import.meta.env.VITE_QA_ORACLE === '1'
+
+declare global {
+  interface Window {
+    __map?: { map: maplibregl.Map; loaded: boolean }
+  }
+}
 
 // Hebrew/Arabic labels need the RTL text plugin, registered once before any map renders.
 const RTL_PLUGIN =
@@ -20,7 +50,7 @@ export default function MapView() {
     if (!container.current) return
     const map = new maplibregl.Map({
       container: container.current,
-      style: PROTOTYPE_STYLE,
+      style: basemapStyle(),
       center: [...LAUNCH_REGION.center],
       zoom: LAUNCH_REGION.defaultZoom,
       attributionControl: { compact: false },
@@ -30,8 +60,96 @@ export default function MapView() {
       new maplibregl.GeolocateControl({ trackUserLocation: true }),
       'top-right',
     )
-    return () => map.remove()
+    // A→B: taps set origin then destination; the trip store fetches the route.
+    map.on('click', (e) => useTrip.getState().tap([e.lngLat.lng, e.lngLat.lat]))
+    const unbindTrip = bindTripLayers(map)
+    if (QA_ORACLE) {
+      const oracle = { map, loaded: false }
+      window.__map = oracle
+      map.once('load', () => {
+        oracle.loaded = true
+      })
+    }
+    return () => {
+      unbindTrip()
+      if (window.__map?.map === map) delete window.__map
+      map.remove()
+    }
   }, [])
 
   return <div ref={container} style={{ position: 'absolute', inset: 0 }} aria-label="Map" />
+}
+
+const ROUTE_SOURCE = 'trip-route'
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+
+/** Mirror the trip store onto the map: origin/destination markers and the route line. */
+function bindTripLayers(map: maplibregl.Map): () => void {
+  const origin = new maplibregl.Marker({ color: '#1a7f37' })
+  const destination = new maplibregl.Marker({ color: '#cf222e' })
+
+  const ensureLayer = () => {
+    if (map.getSource(ROUTE_SOURCE)) return
+    map.addSource(ROUTE_SOURCE, { type: 'geojson', data: EMPTY })
+    map.addLayer({
+      id: 'trip-route-casing',
+      type: 'line',
+      source: ROUTE_SOURCE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 9 },
+    })
+    map.addLayer({
+      id: 'trip-route-line',
+      type: 'line',
+      source: ROUTE_SOURCE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      // Coloured by infrastructure class once the explanation arrives; plain blue before.
+      paint: {
+        'line-color': [
+          'match',
+          ['get', 'infra'],
+          ...INFRA_CLASSES.flatMap((k) => [k, INFRA_COLOR[k]]),
+          '#0969da',
+        ] as unknown as maplibregl.ExpressionSpecification,
+        'line-width': 5,
+      },
+    })
+  }
+
+  const render = () => {
+    const { origin: o, destination: d, route, explanation } = useTrip.getState()
+    if (o) origin.setLngLat([...o]).addTo(map)
+    else origin.remove()
+    if (d) destination.setLngLat([...d]).addTo(map)
+    else destination.remove()
+    if (!map.isStyleLoaded() && !map.getSource(ROUTE_SOURCE)) return
+    ensureLayer()
+    const src = map.getSource(ROUTE_SOURCE) as maplibregl.GeoJSONSource
+    let data: FeatureCollection = EMPTY
+    if (route && explanation?.segments.length) {
+      data = {
+        type: 'FeatureCollection',
+        features: explanation.segments.map((s) => ({
+          type: 'Feature',
+          properties: { infra: s.infra, surface: s.surface, names: s.names.join(', '), km: s.km },
+          geometry: { type: 'LineString', coordinates: s.coordinates },
+        })),
+      }
+    } else if (route) {
+      data = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.coordinates } }],
+      }
+    }
+    src.setData(data)
+  }
+
+  map.on('load', render)
+  const unsubscribe = useTrip.subscribe(render)
+  return () => {
+    unsubscribe()
+    map.off('load', render)
+    origin.remove()
+    destination.remove()
+  }
 }

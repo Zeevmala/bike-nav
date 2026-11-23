@@ -21,6 +21,88 @@ quality and explainability. See [`VISION.md`](VISION.md) and
 - `npm run verify` exit 0 locally (3 unit tests incl. an axis-order guard).
 - Not yet verified: the map rendering in a browser (no render smoke gate yet; first queue item).
 
+## Golden-route gate (factory tick 2026-11-19)
+
+- `specs/golden-routes.json`: 12 Tel Aviv O/D pairs + 1 negative control; `npm run verify:routes`
+  in the Routing CI job after the smoke route. Pure checks in `src/lib/golden.ts` (15 tests).
+- First live run (Routing CI, 2026-11-19 12:39 UTC, extract 2026-11-18): 10/13. Fixed in the
+  factory tick of 2026-11-19 18:34 UTC:
+  - **Gate bug (P0-class):** the negative control's car route (22.8 km motorway, 2.4 km trunk)
+    *edge-walked cleanly under bicycle costing*, so `not-bike-traversable` never fired.
+    Valhalla's `edge_walk` replays edges without enforcing the costing's access rules on
+    interior edges. The road-class check still caught it, but the access / `bicycle=no`
+    check was blind. The legality re-match now uses `map_snap` under bicycle costing and
+    flags > 100 m of the line on OSM ways the bicycle match does not use.
+  - **F1 — habima-rothschild-herzl:** 1.86 km route uses no edge named Rothschild. The rerun
+    shows 1692 m on *unnamed* edges (+ Yavne 151 m): the route does ride the Rothschild
+    centre-median path, which has no `name` in OSM. So this is a test-design gap, not a
+    routing fault: the must-use check needs OSM way ids or a geometric corridor, not names.
+    Marked as a known finding (XFAIL) until then.
+  - **F2 — hahagana-neve-tzedek:** 4.08 km vs 3.6 km cap (1.9× straight line), probably the
+    Ayalon/rail barrier. Known finding (XFAIL).
+  - Known findings live in `knownFailures` per case; only quality kinds (`too-long`,
+    `missing-required-street`) may be listed. Legality kinds always fail. A finding that
+    stops occurring is printed as stale. F1/F2 are inputs to "Cost profile v0".
+
+## Cost profile v0 (factory tick 2026-11-20)
+
+- `src/lib/profile.ts`: rider preferences as tolerances (traffic, hills, rough surface,
+  speed, bike type) → Valhalla bicycle `costing_options`. `ACTIVE_PROFILE` = `comfort-v0`
+  (Hybrid, 18 km/h, `use_roads` 0.15, `use_hills` 0.4, `avoid_bad_surfaces` 0.5 vs Valhalla's
+  0.5 / 0.5 / 0.25). The app's `/route` requests and the golden gate both use it, so the gate
+  checks what riders get.
+- `npm run verify:routes` now also routes every bicycle case under Valhalla's default
+  costing and fails unless the profile raises the distance-weighted share of dedicated
+  infrastructure with ≤ 10% extra distance over the set (≥ 8 comparable cases). It prints a
+  sweep of `use_roads` ∈ {0.4, 0.25, 0.15, 0.05} as tuning evidence; full numbers are in the
+  `golden-routes-report` artifact (`profile`).
+- Routing CI went red on the profile push before reaching the gate: Geofabrik's published
+  `.md5` for the dated `261118` extract changed (now `1f5f812c…`) while the cached file we
+  had verified at 06:40 UTC (`fff2d426…`) did not. `routing/build.sh` now pins
+  `EXTRACT_MD5` and only logs a differing published md5; the cache gained a `restore-keys`
+  fallback so editing build.sh does not force a re-download of a republished file.
+- Live before/after (Routing CI 2026-11-20 12:39 UTC, extract 261118, 12 bicycle cases,
+  distance-weighted; baseline = Valhalla default bicycle costing):
+
+  | Costing | Dedicated | Dedicated + painted lane | Total distance |
+  |---|---|---|---|
+  | Valhalla default (`use_roads` 0.5) | 44.7% | 57.4% | 50.60 km |
+  | `use_roads` 0.4 | 42.4% | 54.6% | 49.84 km (−1.5%) |
+  | `use_roads` 0.25 | 45.0% | 57.7% | 50.18 km (−0.8%) |
+  | **`use_roads` 0.15 (comfort-v0)** | **46.2%** | **60.0%** | 50.18 km (−0.8%, worst case +0.4%) |
+  | `use_roads` 0.05 | 46.2% | 60.0% | 50.18 km |
+
+  (non-traffic knobs fixed at comfort-v0: `use_hills` 0.4, `avoid_bad_surfaces` 0.5)
+- Reading: accepted, but the lever is weak. `use_roads` saturates at ≤ 0.15, and the
+  surface/hill knobs alone make routes slightly *shorter* and less dedicated (0.4 is below
+  the default). Busy-road share stays high on azrieli-dizengoff-sq (46%), hahagana-neve-tzedek
+  (46%) and medina-gordon (37%): Valhalla's `use_roads` penalises roads roughly uniformly
+  and does not see traffic stress by class/lanes/speed. Real gains need the backlog LTS
+  model (OSM lanes/maxspeed/class → edge cost), not more knob tuning. F1/F2 unchanged.
+
+## Own basemap (factory tick 2026-11-20)
+
+- `pipeline/build_tiles.sh` (`npm run build:tiles`): Planetiler OpenMapTiles profile on the
+  pinned extract (pins moved to `pipeline/osm-extract.env`, now shared by routing and basemap),
+  clipped to `LAUNCH_REGION.bbox`, z0–14, names `he,en,ar` → `public/basemap.pmtiles`;
+  `pipeline/BUILD_INFO` records extract date/md5, image, bbox, size and Planetiler source md5s.
+- App: `pmtiles://` protocol + bike-first style (`src/lib/basemap.ts`, 10 tests): cycleways
+  above all roads in the "dedicated" green, busy roads warm-tinted, labels `name:he` first,
+  attribution "© OpenMapTiles © OpenStreetMap contributors". Glyphs self-hosted from
+  `smp-noto-glyphs` (Vite plugin serves them in dev, emits `dist/glyphs/`). OpenFreeMap only
+  behind `VITE_BASEMAP=openfreemap`.
+- `qa:smoke` now fails unless the PMTiles source rendered features (and fails fast with a
+  hint when the file is missing). Local proof on a synthetic OMT-schema PMTiles: PASS,
+  25 basemap features, 0 errors; a 404 tile URL fails. Live CI (2026-11-20 18:50 UTC):
+  Planetiler 0.8.3 built **6.4 MB** (6,440,927 bytes) for the launch bbox; `qa:smoke` PASS
+  with 10,123 rendered basemap features, 0 console errors.
+- Input change: Geofabrik republished the 261118 extract itself on 2026-11-20 (old md5
+  fff2d426… no longer served; now 1f5f812c…). The shared pin was bumped deliberately, and both
+  build scripts now re-download a cached copy that no longer matches the pin instead of
+  failing. Routing graph and golden gate re-run on the new bytes in the PR's Routing CI.
+- Gap: painted lanes (`cycleway=lane` on roads) are not in the OpenMapTiles schema, so the
+  basemap shows only dedicated paths; showing lanes needs a custom Planetiler profile.
+
 ## Iteration loop
 
 Human / sprint cadence:
