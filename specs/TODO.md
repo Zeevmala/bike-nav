@@ -70,12 +70,81 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
       `qa:smoke`; OpenFreeMap kept only as a dev fallback flag.
       *(Done 2026-11-20: `pipeline/build_tiles.sh` (Planetiler 0.8.3 image, OMT profile, pinned extract shared via `pipeline/osm-extract.env`, launch bbox, z0–14) → `public/basemap.pmtiles` + `pipeline/BUILD_INFO` with size; `pmtiles://` + bike-first style in `src/lib/basemap.ts` (10 tests), self-hosted Noto glyphs; `VITE_BASEMAP=openfreemap` is the only OpenFreeMap path. `qa:smoke` requires rendered PMTiles features; verified locally on a synthetic OMT PMTiles (PASS, 0 errors; missing/404 tiles fail). Live CI 2026-11-20 18:50 UTC: real build 6.4 MB (6,440,927 bytes, extract 261118 md5 1f5f812c…), `qa:smoke` PASS on it with 10,123 rendered basemap features and 0 console errors.)*
 
+### Bike overlay tileset (chosen by Ze'ev 2026-11-24)
+
+Why: the OpenMapTiles profile drops `cycleway=lane` and `cycleway:left/right/both` on
+ordinary roads, so painted lanes never reach the basemap. Plan: a separate overlay tileset
+(`public/bike-overlay.pmtiles`, one `bike` layer) built by a Planetiler YAML schema (no Java)
+from the same pinned extract and bbox, drawn over the unmodified basemap. Design rule for
+all five items: **the map never draws a class the router does not count.** One
+classification table (`src/lib/bikeTags.ts`) feeds the schema, the style and the route
+explanation's vocabulary, and a live gate checks the tiles against Valhalla's own edges.
+
+- [ ] Shared OSM bike classification table: `src/lib/bikeTags.ts` — declarative rules (data,
+      not ad-hoc code) mapping raw OSM way tags to `{ class: InfraClass, side: 'both' |
+      'left' | 'right', surface: SurfaceClass }[]` using the existing `InfraClass` /
+      `INFRA_COLOR` / `SurfaceClass` vocabulary from `src/lib/explain.ts` (move shared types
+      if needed; do not fork them). Overlay v0 draws only `dedicated` (highway=cycleway;
+      path/footway + bicycle=designated; cycleway[:side]=track) and `lane`
+      (cycleway[:side]=lane, incl. contraflow `opposite_lane` / `cycleway:left=lane` +
+      `oneway:bicycle=no`); `shared_lane`/sharrows, `separate`, `no` and `busway` emit
+      nothing (Valhalla's `shared` cycle_lane is not credited by `classifyEdge`, and
+      `separate` is drawn by its own way). Fixtures in `specs/bike-tag-fixtures.json`
+      (≥ 15 tag sets: the unnamed Rothschild median cycleway, `cycleway:right=lane`,
+      `cycleway:both=lane`, `cycleway=lane` on a oneway, contraflow lane, `track`,
+      `separate`, `shared_lane`, `bicycle=no` footway, unknown surface, …), each with the
+      expected overlay output AND the Valhalla edge (`use`, `cycle_lane`, `road_class`) it
+      should become. Accept: tests assert `classifyEdge(fixture.valhalla) === overlay class`
+      for every fixture that emits a feature, and that no fixture with a `shared`/`none`
+      Valhalla edge emits `lane`/`dedicated`; `npm run verify` green.
+- [ ] Generated Planetiler schema: `scripts/overlay/gen-schema.ts` (run with
+      `node --experimental-strip-types`, like `verify:routes`) emits
+      `pipeline/bike-overlay.yml` from the `bikeTags.ts` rules: one `bike` layer, line
+      features per side with attributes `class`, `side`, `surface`, `oneway`, `name:he`,
+      `name`; min zoom 12; the fixtures emitted as the schema's `examples`. The YAML is
+      committed but generated: a Vitest test regenerates it and fails on any diff, so the
+      tiles cannot drift from the table. Add `npm run gen:overlay-schema`. Accept: test
+      green; a hand edit to the YAML makes `npm run verify` fail; CLAUDE.md commands row.
+- [ ] Overlay build: `pipeline/build_overlay.sh` (`npm run build:overlay`) runs the pinned
+      `PLANETILER_IMAGE` with `generate-custom --schema=pipeline/bike-overlay.yml` on the
+      shared pinned extract (`pipeline/osm-extract.env`, same md5 allowlist + cache reuse as
+      `build_tiles.sh`; factor the shared extract fetch into one sourced helper rather than
+      copying it) clipped to `BASEMAP_BBOX` → `public/bike-overlay.pmtiles` (gitignored);
+      runs Planetiler's schema `verify` on the examples first. Provenance in
+      `pipeline/BUILD_INFO.overlay` (extract date + md5, image, schema sha256, size) plus km
+      per `class` × `side` measured from the z14 tiles by a small node script. CI step after
+      `build:tiles`, with BUILD_INFO in the step summary. Accept: live CI build passes, size
+      and km table recorded in PROJECT_STATE.md (sanity: dedicated km in the same order as
+      the 2026-11-19 audit's ~206 km for TA-Yafo, lane km > 0); CLAUDE.md commands row.
+- [ ] Render the overlay: second `pmtiles://` source + `bike` layers in `src/lib/basemap.ts`,
+      colours from `INFRA_COLOR`, `line-offset` by `side` (right = positive along way
+      direction; `both` draws centred) with zoom-ramped widths, under the route line and
+      above the road casing. The overlay replaces the basemap's own `cycleway`/`cycleway-halo`
+      layers (one source of truth on screen). A missing overlay file degrades to basemap-only
+      with a console warning only in dev, never an error. Accept: style tests for the new
+      layers; `qa:smoke` fails unless overlay features render (like the basemap check) and
+      the © OpenStreetMap attribution is still visible; screenshot zoomed on a street with a
+      painted lane shows it offset to the correct side; `npm run verify` green.
+- [ ] Overlay ↔ router consistency gate: in Routing CI (build the overlay there too, or reuse
+      the CI artifact), `scripts/overlay/verify-overlay.ts` samples overlay features of each
+      class (deterministic seed, ≥ 200 features or all), runs `/trace_attributes`
+      (`map_snap`, bicycle costing) on each feature's geometry in its drawn direction, and
+      compares `classifyEdge` of the matched edges with the drawn class, length-weighted.
+      Fail when the overlay draws `lane`/`dedicated` where the router's class is lower on
+      more than 2% of overlay length; per-feature mismatches (way id, tags, both classes)
+      go to `scripts/overlay/out/report.json`. Known OSM-vs-Valhalla disagreements are
+      listed as XFAIL by way id, like the golden set. Add `src/lib/bikeTags.ts`,
+      `pipeline/bike-overlay.yml` and the script to `routing.yml` paths. Accept: live run
+      prints agreement %; gate passes or findings are recorded in PROJECT_STATE.md;
+      CLAUDE.md commands row.
+
 ## Backlog (needs breakdown before queueing)
 
 - Hosting/deploy decision (static app host + Valhalla server; budget and region).
 - Hebrew/English search: self-hosted Photon vs Nominatim on the same extract.
 - Level-of-traffic-stress (LTS) model from OSM tags (lanes, maxspeed, highway class,
-  parking) feeding the cost function and the explanation.
+  parking) feeding the cost function and the explanation. Once it exists, add an `lts`
+  attribute to the overlay's `bike` layer through the same `bikeTags.ts` table.
 - Turn-by-turn guidance + voice in Hebrew; off-route re-routing.
 - Benchmark harness vs Google Maps bike directions on the golden set (needs a decision on
   how to obtain Google routes within their terms).
