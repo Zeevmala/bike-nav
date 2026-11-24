@@ -100,6 +100,12 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   fff2d426… no longer served; now 1f5f812c…). The shared pin was bumped deliberately, and both
   build scripts now re-download a cached copy that no longer matches the pin instead of
   failing. Routing graph and golden gate re-run on the new bytes in the PR's Routing CI.
+- 2026-11-24 main CI red after PR #1 merged (both CI and Routing): Geofabrik served the
+  261118 extract with the *old* md5 fff2d426… again (cache miss on the first main run, fresh
+  download). The dated file flaps between two byte versions, so the pin is now an allowlist
+  (`EXTRACT_MD5` space-separated, both verified md5s; an unseen md5 still fails). The md5
+  used is still recorded per build in BUILD_INFO. Routing cache key now includes
+  `pipeline/osm-extract.env`. Real fix (immutable mirror) added to the backlog.
 - Gap: painted lanes (`cycleway=lane` on roads) are not in the OpenMapTiles schema, so the
   basemap shows only dedicated paths; showing lanes needs a custom Planetiler profile.
 
