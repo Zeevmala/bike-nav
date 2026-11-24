@@ -46,7 +46,7 @@ if [[ ! -s "$PBF" && -s "$ROOT/routing/data/$PBF_NAME" ]]; then
   cp "$ROOT/routing/data/$PBF_NAME" "$PBF"
 fi
 # A cached copy that no longer matches the pin (bumped deliberately) is re-downloaded once.
-if [[ -s "$PBF" && -n "$EXTRACT_MD5" && "$(md5sum "$PBF" | cut -d' ' -f1)" != "$EXTRACT_MD5" ]]; then
+if [[ -s "$PBF" && -n "$EXTRACT_MD5" ]] && ! extract_md5_pinned "$(md5sum "$PBF" | cut -d' ' -f1)"; then
   log "cached $PBF_NAME does not match the pinned md5; re-downloading"
   rm -f "$PBF"
 fi
@@ -61,8 +61,8 @@ if [[ ! -s "$PBF" ]]; then
 fi
 PBF_MD5="$(md5sum "$PBF" | cut -d' ' -f1)"
 if [[ -n "$EXTRACT_MD5" ]]; then
-  if [[ "$EXTRACT_MD5" != "$PBF_MD5" ]]; then
-    echo "md5 mismatch for $PBF_NAME (got $PBF_MD5, pinned $EXTRACT_MD5); bump the pin deliberately." >&2
+  if ! extract_md5_pinned "$PBF_MD5"; then
+    echo "md5 mismatch for $PBF_NAME (got $PBF_MD5, pinned: $EXTRACT_MD5); bump the pin deliberately." >&2
     rm -f "$PBF"
     exit 1
   fi

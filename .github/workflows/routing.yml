@@ -37,7 +37,7 @@ jobs:
           path: |
             routing/data/*.osm.pbf
             routing/data/elevation
-          key: routing-inputs-${{ hashFiles('routing/build.sh') }}
+          key: routing-inputs-${{ hashFiles('routing/build.sh', 'pipeline/osm-extract.env') }}
           # build.sh edits change the key; reuse the previous extract + elevation, which
           # build.sh re-verifies against the pinned md5 anyway.
           restore-keys: routing-inputs-

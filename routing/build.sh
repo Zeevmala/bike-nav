@@ -46,7 +46,7 @@ vrun() {
 # A cached copy that no longer matches the pin (the pin was bumped deliberately) is
 # dropped and re-downloaded once; the fresh file must then match the pin.
 if [[ -s "$DATA/$PBF_NAME" && -n "$EXTRACT_MD5" ]] &&
-   [[ "$(md5sum "$DATA/$PBF_NAME" | cut -d' ' -f1)" != "$EXTRACT_MD5" ]]; then
+   ! extract_md5_pinned "$(md5sum "$DATA/$PBF_NAME" | cut -d' ' -f1)"; then
   log "cached $PBF_NAME does not match the pinned md5; re-downloading"
   rm -f "$DATA/$PBF_NAME"
 fi
@@ -61,8 +61,8 @@ if [[ ! -s "$DATA/$PBF_NAME" ]]; then
 fi
 PBF_MD5="$(md5sum "$DATA/$PBF_NAME" | cut -d' ' -f1)"
 if [[ -n "$EXTRACT_MD5" ]]; then
-  if [[ "$EXTRACT_MD5" != "$PBF_MD5" ]]; then
-    echo "md5 mismatch for $PBF_NAME (got $PBF_MD5, pinned $EXTRACT_MD5)." >&2
+  if ! extract_md5_pinned "$PBF_MD5"; then
+    echo "md5 mismatch for $PBF_NAME (got $PBF_MD5, pinned: $EXTRACT_MD5)." >&2
     echo "Geofabrik may have republished this dated extract; bump the pin deliberately." >&2
     rm -f "$DATA/$PBF_NAME"
     exit 1

@@ -81,6 +81,10 @@ REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJ
   how to obtain Google routes within their terms).
 - Tel-O-Fun docking stations layer.
 - PWA install + offline basemap for the launch area.
+- Immutable OSM input: mirror each pinned extract to storage we control (e.g. a GitHub
+  release asset, fetched with the CI token) so builds stop depending on Geofabrik serving
+  the same bytes for a dated file (it flipped md5 twice for 261118; see
+  `pipeline/osm-extract.env`). Also guarantees routing and basemap use identical bytes.
 - Municipal bike-network data integration (an OSM-vs-municipal audit is running separately;
   queue items will come from its findings).
 
