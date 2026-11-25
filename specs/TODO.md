@@ -98,7 +98,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       for every fixture that emits a feature, and that no fixture with a `shared`/`none`
       Valhalla edge emits `lane`/`dedicated`; `npm run verify` green.
       *(Done 2026-11-25: `src/lib/bikeTags.ts` — `WAY_RULES` (cycleway; path/footway/bridleway + bicycle=designated) + `SIDE_RULES` (track/lane per `cycleway`/`:both`/`:left`/`:right`, `opposite_lane`/`opposite_track` → left) as plain JSON data with `when`/`unless` matchers, way rules first, same-class left+right → both, surface via `OSM_SURFACE_TO_VALHALLA` → `classifySurface`; imports `InfraClass`/`SurfaceClass` from explain.ts (no fork). 20 fixtures in `specs/bike-tag-fixtures.json`; 57 tests assert classifyWay = fixture overlay, classifyEdge(valhalla) = drawn class, surfaces agree, nothing drawn where the router edge is shared/none or ranks lower. Valhalla expectations are hand-derived (footway/path + designated → use=cycleway is the main assumption); the live check is the consistency-gate item. `npm run verify` green.)*
-- [ ] Generated Planetiler schema: `scripts/overlay/gen-schema.ts` (run with
+- [x] Generated Planetiler schema: `scripts/overlay/gen-schema.ts` (run with
       `node --experimental-strip-types`, like `verify:routes`) emits
       `pipeline/bike-overlay.yml` from the `bikeTags.ts` rules: one `bike` layer, line
       features per side with attributes `class`, `side`, `surface`, `oneway`, `name:he`,
@@ -106,6 +106,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       committed but generated: a Vitest test regenerates it and fails on any diff, so the
       tiles cannot drift from the table. Add `npm run gen:overlay-schema`. Accept: test
       green; a hand edit to the YAML makes `npm run verify` fail; CLAUDE.md commands row.
+      *(Done 2026-11-25: `src/lib/overlaySchema.ts` unrolls `classifyWay`'s precedence (way rules first; per class both > left+right→both > left/right) and the surface-key chain into one Planetiler feature block per (source rule, side outcome, surface class) — 56 feature blocks (14 rule outcomes × 4 surface classes), every boolean a single-key map (`__all__`/`__any__`/`__not__`, since Planetiler ORs multi-key maps), all strings quoted so `no` stays a string; `scripts/overlay/gen-schema.ts` writes `pipeline/bike-overlay.yml` (≈3.9k lines) with the 20 fixtures as `examples`. `overlaySchema.test.ts` (28 tests): byte-equal drift check (a hand edit fails verify — checked), and an interpreter of the emitted expressions matches `classifyWay` on all fixtures and 5000 seeded random tag sets. Planetiler itself never ran on it here (ghcr blocked in the sandbox); its `verify` on the examples is the first step of the overlay-build item. `npm run verify` green.)*
 - [ ] Overlay build: `pipeline/build_overlay.sh` (`npm run build:overlay`) runs the pinned
       `PLANETILER_IMAGE` with `generate-custom --schema=pipeline/bike-overlay.yml` on the
       shared pinned extract (`pipeline/osm-extract.env`, same md5 allowlist + cache reuse as

@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "qa:smoke": "node scripts/qa/smoke.mjs",
     "build:tiles": "bash pipeline/build_tiles.sh",
+    "gen:overlay-schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/gen-schema.ts",
     "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts"
   },
   "dependencies": {

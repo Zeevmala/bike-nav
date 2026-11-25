@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "scripts/routes/**/*.ts", "scripts/basemap/**/*.ts"]
+  "include": ["vite.config.ts", "scripts/routes/**/*.ts", "scripts/basemap/**/*.ts", "scripts/overlay/**/*.ts"]
 }
