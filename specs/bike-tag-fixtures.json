@@ -1,0 +1,132 @@
+{
+  "$comment": "OSM tag sets → expected bike overlay features (src/lib/bikeTags.ts classifyWay) AND the Valhalla edge the router should build from the same way (fields as serialised by /trace_attributes). Valhalla expectations are hand-derived from Valhalla 3.9's OSM tag handling; the live overlay ↔ router gate (specs/TODO.md) checks them against the real graph. `overlay: []` means the map draws nothing for the way.",
+  "fixtures": [
+    {
+      "id": "rothschild-median-cycleway",
+      "note": "Unnamed centre-median cycleway on Rothschild Blvd (PROJECT_STATE.md F1)",
+      "tags": { "highway": "cycleway", "segregated": "yes", "foot": "designated", "surface": "asphalt" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "smooth" }],
+      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other", "surface": "paved_smooth" }
+    },
+    {
+      "id": "cycleway-paving-stones",
+      "tags": { "highway": "cycleway", "surface": "paving_stones", "name": "שביל האופניים" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "smooth" }],
+      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other", "surface": "paved" }
+    },
+    {
+      "id": "cycleway-unknown-surface",
+      "note": "Unmapped surface value → unknown, never guessed",
+      "tags": { "highway": "cycleway", "surface": "tartan_xyz" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "unknown" }],
+      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other" }
+    },
+    {
+      "id": "path-designated",
+      "note": "Shared park path signed for bikes",
+      "tags": { "highway": "path", "bicycle": "designated", "foot": "designated", "surface": "compacted" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "rough" }],
+      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other", "surface": "compacted" }
+    },
+    {
+      "id": "footway-designated",
+      "tags": { "highway": "footway", "bicycle": "designated" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "unknown" }],
+      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other" }
+    },
+    {
+      "id": "footway-bicycle-no",
+      "tags": { "highway": "footway", "bicycle": "no" },
+      "overlay": [],
+      "valhalla": { "use": "footway", "cycle_lane": "none", "road_class": "service_other" }
+    },
+    {
+      "id": "footway-bicycle-yes",
+      "note": "Bikes allowed but nothing built for them: router counts it quiet, overlay draws nothing",
+      "tags": { "highway": "footway", "bicycle": "yes" },
+      "overlay": [],
+      "valhalla": { "use": "footway", "cycle_lane": "none", "road_class": "service_other" }
+    },
+    {
+      "id": "track-both",
+      "tags": { "highway": "secondary", "cycleway": "track", "surface": "asphalt" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "smooth" }],
+      "valhalla": { "use": "road", "cycle_lane": "separated", "road_class": "secondary", "surface": "paved_smooth" }
+    },
+    {
+      "id": "track-right-own-surface",
+      "note": "Side surface beats the road surface",
+      "tags": { "highway": "primary", "cycleway:right": "track", "cycleway:right:surface": "sett", "surface": "asphalt" },
+      "overlay": [{ "class": "dedicated", "side": "right", "surface": "rough" }],
+      "valhalla": { "use": "road", "cycle_lane": "separated", "road_class": "primary" }
+    },
+    {
+      "id": "lane-right",
+      "tags": { "highway": "tertiary", "cycleway:right": "lane", "surface": "asphalt" },
+      "overlay": [{ "class": "lane", "side": "right", "surface": "smooth" }],
+      "valhalla": { "use": "road", "cycle_lane": "dedicated", "road_class": "tertiary", "surface": "paved_smooth" }
+    },
+    {
+      "id": "lane-both",
+      "tags": { "highway": "residential", "cycleway:both": "lane" },
+      "overlay": [{ "class": "lane", "side": "both", "surface": "unknown" }],
+      "valhalla": { "use": "road", "cycle_lane": "dedicated", "road_class": "residential" }
+    },
+    {
+      "id": "lane-on-oneway",
+      "tags": { "highway": "secondary", "oneway": "yes", "cycleway": "lane", "surface": "asphalt" },
+      "overlay": [{ "class": "lane", "side": "both", "surface": "smooth" }],
+      "valhalla": { "use": "road", "cycle_lane": "dedicated", "road_class": "secondary", "surface": "paved_smooth" }
+    },
+    {
+      "id": "lane-left-and-right",
+      "note": "Same class on both sides collapses to one centred feature",
+      "tags": { "highway": "tertiary", "cycleway:left": "lane", "cycleway:right": "lane" },
+      "overlay": [{ "class": "lane", "side": "both", "surface": "unknown" }],
+      "valhalla": { "use": "road", "cycle_lane": "dedicated", "road_class": "tertiary" }
+    },
+    {
+      "id": "contraflow-opposite-lane",
+      "tags": { "highway": "residential", "oneway": "yes", "cycleway": "opposite_lane" },
+      "overlay": [{ "class": "lane", "side": "left", "surface": "unknown" }],
+      "valhalla": { "use": "road", "cycle_lane": "dedicated", "road_class": "residential" }
+    },
+    {
+      "id": "contraflow-left-lane",
+      "tags": { "highway": "residential", "oneway": "yes", "oneway:bicycle": "no", "cycleway:left": "lane", "surface": "asphalt" },
+      "overlay": [{ "class": "lane", "side": "left", "surface": "smooth" }],
+      "valhalla": { "use": "road", "cycle_lane": "dedicated", "road_class": "residential", "surface": "paved_smooth" }
+    },
+    {
+      "id": "separate",
+      "note": "Drawn by its own highway=cycleway way, never twice",
+      "tags": { "highway": "primary", "cycleway:both": "separate", "surface": "asphalt" },
+      "overlay": [],
+      "valhalla": { "use": "road", "cycle_lane": "none", "road_class": "primary", "surface": "paved_smooth" }
+    },
+    {
+      "id": "shared-lane-sharrows",
+      "tags": { "highway": "residential", "cycleway": "shared_lane" },
+      "overlay": [],
+      "valhalla": { "use": "road", "cycle_lane": "shared", "road_class": "residential" }
+    },
+    {
+      "id": "share-busway",
+      "tags": { "highway": "primary", "cycleway:right": "share_busway" },
+      "overlay": [],
+      "valhalla": { "use": "road", "cycle_lane": "shared", "road_class": "primary" }
+    },
+    {
+      "id": "cycleway-no",
+      "tags": { "highway": "secondary", "cycleway": "no" },
+      "overlay": [],
+      "valhalla": { "use": "road", "cycle_lane": "none", "road_class": "secondary" }
+    },
+    {
+      "id": "plain-residential",
+      "tags": { "highway": "residential", "name": "שינקין" },
+      "overlay": [],
+      "valhalla": { "use": "road", "cycle_lane": "none", "road_class": "residential" }
+    }
+  ]
+}
