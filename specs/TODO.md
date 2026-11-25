@@ -80,7 +80,7 @@ all five items: **the map never draws a class the router does not count.** One
 classification table (`src/lib/bikeTags.ts`) feeds the schema, the style and the route
 explanation's vocabulary, and a live gate checks the tiles against Valhalla's own edges.
 
-- [ ] Shared OSM bike classification table: `src/lib/bikeTags.ts` — declarative rules (data,
+- [x] Shared OSM bike classification table: `src/lib/bikeTags.ts` — declarative rules (data,
       not ad-hoc code) mapping raw OSM way tags to `{ class: InfraClass, side: 'both' |
       'left' | 'right', surface: SurfaceClass }[]` using the existing `InfraClass` /
       `INFRA_COLOR` / `SurfaceClass` vocabulary from `src/lib/explain.ts` (move shared types
@@ -97,6 +97,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       should become. Accept: tests assert `classifyEdge(fixture.valhalla) === overlay class`
       for every fixture that emits a feature, and that no fixture with a `shared`/`none`
       Valhalla edge emits `lane`/`dedicated`; `npm run verify` green.
+      *(Done 2026-11-25: `src/lib/bikeTags.ts` — `WAY_RULES` (cycleway; path/footway/bridleway + bicycle=designated) + `SIDE_RULES` (track/lane per `cycleway`/`:both`/`:left`/`:right`, `opposite_lane`/`opposite_track` → left) as plain JSON data with `when`/`unless` matchers, way rules first, same-class left+right → both, surface via `OSM_SURFACE_TO_VALHALLA` → `classifySurface`; imports `InfraClass`/`SurfaceClass` from explain.ts (no fork). 20 fixtures in `specs/bike-tag-fixtures.json`; 57 tests assert classifyWay = fixture overlay, classifyEdge(valhalla) = drawn class, surfaces agree, nothing drawn where the router edge is shared/none or ranks lower. Valhalla expectations are hand-derived (footway/path + designated → use=cycleway is the main assumption); the live check is the consistency-gate item. `npm run verify` green.)*
 - [ ] Generated Planetiler schema: `scripts/overlay/gen-schema.ts` (run with
       `node --experimental-strip-types`, like `verify:routes`) emits
       `pipeline/bike-overlay.yml` from the `bikeTags.ts` rules: one `bike` layer, line
