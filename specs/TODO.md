@@ -19,6 +19,7 @@ JUDGES  : fixed, never weakened by a tick (src/lib/judgeGuard.ts):
           routing/costing/graph touched → `npm run verify:routes` in Routing CI, incl. the
           ratchet vs specs/route-baseline.json · CI render smoke on the own basemap
 KEEP    : all judges green → commit + `[x]` · else reset, `BLOCKED:` after the same failure ×2
+MERGE   : never by the tick; factory-automerge.yml merges the PR when every check is green
 LOG     : one row per tick in specs/results.tsv (keep | fix | discard | blocked | empty)
 BUDGET  : ≤ 12 iterations/run · 1 item/tick · ≤ 3 sub-agents/tick
 STOP    : queue empty | blocked sentinel present | no-progress ×3 (HEAD + dirty-tree hash)

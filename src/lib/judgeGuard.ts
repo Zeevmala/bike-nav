@@ -38,6 +38,7 @@ export const PROTECTED_FILES: readonly string[] = [
   'src/lib/ratchet.ts',
   'scripts/factory/judge-guard.ts',
   '.github/workflows/judge-guard.yml',
+  '.github/workflows/factory-automerge.yml',
 ]
 
 const TEST_FILE = /\.test\.tsx?$/

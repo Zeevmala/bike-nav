@@ -34,7 +34,7 @@ loops, without asking.
 | R4 keep/discard | Same failure ×2 → `BLOCKED:`; no instruction to throw away the half-done work | **Partial** |
 | R5 log | Done notes in TODO.md and prose in PROJECT_STATE.md; nothing records a blocked or empty tick, and nothing is machine-readable | **Gap** |
 | R6 budget | ≤ 12 iterations, 1 item, ≤ 3 sub-agents; items are deliberately small | **Match** |
-| R7 unattended | Runs every 12 h but stops at a PR. Merges lag, so PR 5 now stacks items 2–4 and the queue empties without anyone being told | **Deliberate gap** (human merge), plus a stall risk when the queue runs dry |
+| R7 unattended | Runs every 12 h but stops at a PR. Merges lag, so PR 5 now stacks items 2–4 and the queue empties without anyone being told | **Gap**: human merge was the bottleneck, plus a stall risk when the queue runs dry |
 
 The pieces where bike-nav already goes beyond autoresearch: live gates against real data
 (Valhalla built from a pinned, md5-checked extract), P0 invariants that no metric can trade
@@ -65,9 +65,18 @@ away, and generated artifacts that are rebuilt rather than committed.
    tick showed Valhalla's own knobs saturate (`use_roads` ≤ 0.15 changes nothing) and the
    ratchet needs a lever that can move it.
 
+7. **Advance the branch (R7), decided by Ze'ev 2026-11-26.**
+   `.github/workflows/factory-automerge.yml` merges the `loop/auto` PR once every check run
+   on its head commit has completed green: `verify` (CI incl. tile builds and render smoke),
+   `guard` (judge guard), and `valhalla` (Routing) whenever the PR touched routing. It runs
+   from `main`'s copy of the workflow, so a PR cannot rewrite the rules it is merged by, and
+   it is a protected file. Ticks still never merge. Opt out per PR with the
+   `no-automerge` label. After merging it dispatches CI and Routing on `main`, because a
+   merge made with `GITHUB_TOKEN` fires no push workflows. Ze'ev reviews after the fact and
+   reverts if needed.
+
 ## What stays a human decision
 
-- **Merging (R7).** autoresearch advances its branch on its own. Here a merge lands on
-  `main`, so whether green factory PRs auto-merge is Ze'ev's call, not the factory's.
 - **The schedule and the per-tick budget.**
+- **Holding a PR** (`no-automerge`) and reverting a merged one.
 - **Any `Judge-Change:`**: loosening a judge, resetting the baseline, or bumping the extract.

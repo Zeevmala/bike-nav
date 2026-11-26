@@ -63,6 +63,9 @@ when `routing/**`, the golden set, the gate, costing (`src/lib/profile.ts`) or t
 ## Conventions
 
 - Conventional commits. Autonomous work lands on `loop/auto` behind a PR; never push to `main`.
+  Ticks never merge. `.github/workflows/factory-automerge.yml` merges the `loop/auto` PR once
+  every check on its head commit is green (CI `verify`, judge `guard`, and Routing when it
+  ran; decided by Ze'ev 2026-11-26). Label a PR `no-automerge` to hold it for review.
 - Functional React components + hooks; Zustand for state.
 - Pure logic (costing, geometry, parsing) goes in `src/lib/**` with Vitest tests next to it.
 - Progress is marked only in `specs/TODO.md` (`[x]` / `BLOCKED:`); every tick's outcome is

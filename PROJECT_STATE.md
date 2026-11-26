@@ -123,7 +123,9 @@ Autonomous cadence (same factory as `world-population-globe`):
 - **Scheduled Routine:** "bike-nav factory tick", every 12 h at 00:34 and 12:34 UTC (6-hourly from
   2026-11-18, 12-hourly since 2026-11-24),
   fresh session each fire. Takes the first queue item, runs `npm run verify`, pushes
-  `loop/auto`, opens/updates a PR. **Never pushes to `main`** and never merges.
+  `loop/auto`, opens/updates a PR. **Never pushes to `main`** and never merges itself;
+  since 2026-11-26 `.github/workflows/factory-automerge.yml` merges that PR once every check
+  on its head commit is green (Ze'ev's decision; `no-automerge` label holds one).
 - **Design + audit:** [`docs/factory.md`](docs/factory.md) maps the factory to Karpathy's
   autoresearch loop (fixed judge, ratchet, keep/discard, per-tick log). Per-tick outcomes:
   [`specs/results.tsv`](specs/results.tsv).
