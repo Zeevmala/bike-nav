@@ -28,13 +28,16 @@ Planetiler → PMTiles for the basemap (OpenFreeMap only as a keyless dev fallba
 | `docker compose -f routing/docker-compose.yml up -d` | Local Valhalla on http://localhost:8002 serving `routing/data/` |
 | `routing/smoke.sh` | Routing smoke: Habima → TAU `/route` with `costing=bicycle` must return a 4–15 km route (needs jq; `VALHALLA_URL` overrides) |
 | `npm run verify:routes` | **Golden-route gate** — for each O/D in `specs/golden-routes.json`: `/route` + `/trace_attributes` (edge_walk) on the local Valhalla; fails on no route, length over `maxKm`, motorway/trunk (trunk OK only on a separated track), a shape that does not re-match under strict bicycle costing (access/`bicycle=no`/wrong-way one-way), or a missing required street (Rothschild). Negative control (car + `use_highways: 1`) must be caught. Bicycle cases route with the rider profile (`src/lib/profile.ts` `ACTIVE_PROFILE`), which must beat Valhalla's default costing on the set (higher dedicated-infra share, ≤ 10% extra distance); a `use_roads` sweep and each case's explain breakdown are printed (informational). Report → `scripts/routes/out/report.json`; `VALHALLA_URL` overrides. Must pass on any routing/costing/graph change |
+| `specs/route-baseline.json` | **Route-quality ratchet** checked by `npm run verify:routes` (`src/lib/ratchet.ts`): the active profile's dedicated and dedicated + lane shares may not drop > 0.5 pp, nor total distance grow > 2%, vs the last accepted live numbers; an improvement prints the baseline to commit with the change; a new extract or case count reports "not comparable" instead of failing. Loosening it needs a human `Judge-Change:` |
+| `node --experimental-strip-types scripts/factory/judge-guard.ts [base] [head]` | **Judge guard** (defaults `origin/main` `HEAD`): fails when the range deletes/skips tests, adds `eslint-disable`/`@ts-ignore`, loosens the golden set, the route baseline or the profile gate's thresholds, changes the verify/lint/test/build scripts, lowers TS strictness, or edits the protected files in `src/lib/judgeGuard.ts`, unless a commit carries a human `Judge-Change: <reason>` trailer. PR check in `.github/workflows/judge-guard.yml`. See [docs/factory.md](docs/factory.md) |
 
 Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
 must be added to this table in the same commit that creates them.
 
 CI: `.github/workflows/ci.yml` runs `npm run verify`, then `npm run build:tiles` and `npm run qa:smoke` on the own basemap, on every push and PR;
 `.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` → `npm run verify:routes`
-when `routing/**`, the golden set, the gate or costing (`src/lib/profile.ts`) changes.
+when `routing/**`, the golden set, the gate, costing (`src/lib/profile.ts`) or the ratchet (`src/lib/ratchet.ts`, `specs/route-baseline.json`) changes;
+`.github/workflows/judge-guard.yml` runs the judge guard on every PR.
 
 ## Invariants (violations are P0)
 
@@ -62,5 +65,9 @@ when `routing/**`, the golden set, the gate or costing (`src/lib/profile.ts`) ch
 - Conventional commits. Autonomous work lands on `loop/auto` behind a PR; never push to `main`.
 - Functional React components + hooks; Zustand for state.
 - Pure logic (costing, geometry, parsing) goes in `src/lib/**` with Vitest tests next to it.
-- Progress is marked only in `specs/TODO.md` (`[x]` / `BLOCKED:`); sprint-level summaries
-  go to `PROJECT_STATE.md`. The agent forgets — the repo doesn't.
+- Progress is marked only in `specs/TODO.md` (`[x]` / `BLOCKED:`); every tick's outcome is
+  one row in `specs/results.tsv`; sprint-level summaries go to `PROJECT_STATE.md`. The agent
+  forgets — the repo doesn't.
+- Judges are fixed for autonomous ticks: tests, gates, the golden set and
+  `specs/route-baseline.json` may be extended or tightened, never weakened, and only a human
+  writes a `Judge-Change:` trailer ([docs/factory.md](docs/factory.md)).

@@ -1,0 +1,14 @@
+date_utc	item	status	commit	verify	live_gate	note
+2026-11-19T00:37	render smoke gate	keep	a578df5	pass	ci:pass	backfilled from git log
+2026-11-19T06:38	local Valhalla stack	keep	2c8afb9	pass	routing:pass	backfilled
+2026-11-19T12:38	golden-route gate	keep	405df4c	pass	routing:fail 10/13	backfilled; live run exposed the edge_walk access blind spot
+2026-11-19T18:38	fix golden gate (map_snap re-match)	fix	b5bf8eb	pass	routing:pass 13/13 (2 xfail)	backfilled
+2026-11-20T00:38	A→B routing in the app	keep	cfd79d4	pass	-	backfilled; mock Valhalla only
+2026-11-20T06:40	explainable route v0	keep	ec9a26d	pass	routing:pass	backfilled
+2026-11-20T12:38	cost profile v0	keep	b190433	pass	routing:pass ded 46.2% infra 60.0% 50.18 km	backfilled; ratchet baseline source
+2026-11-20T18:43	own basemap	keep	4e39cec	pass	ci:pass 6.4 MB	backfilled
+2026-11-24T00:36	fix flapping extract md5	fix	fb4554e	pass	ci:pass routing:pass	backfilled
+2026-11-25T00:37	overlay 1: bikeTags table	keep	94bc1c4	pass	-	backfilled
+2026-11-25T12:38	overlay 2: generated schema	keep	f982dde	pass	-	backfilled
+2026-11-26T00:40	overlay 3: overlay build	keep	67790a1	pass	ci:pass 0.15 MB	backfilled
+2026-11-26T12:39	overlay 4: render overlay	keep	df0846d	pass	ci:pass	backfilled

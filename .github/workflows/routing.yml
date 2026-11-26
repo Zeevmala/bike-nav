@@ -12,6 +12,8 @@ on:
       - 'scripts/routes/**'
       - 'src/lib/golden.ts'
       - 'src/lib/profile.ts'
+      - 'src/lib/ratchet.ts'
+      - 'specs/route-baseline.json'
       - '.github/workflows/routing.yml'
   push:
     branches: [main]
@@ -22,6 +24,8 @@ on:
       - 'scripts/routes/**'
       - 'src/lib/golden.ts'
       - 'src/lib/profile.ts'
+      - 'src/lib/ratchet.ts'
+      - 'specs/route-baseline.json'
       - '.github/workflows/routing.yml'
   workflow_dispatch:
 
