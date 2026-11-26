@@ -125,7 +125,21 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   Local end-to-end on a synthetic 4-way PBF (cycleway across tile edges, right lane, both
   lanes, a sharrow): dedicated 1.1 km, lane right 0.9 / both 0.5 km, sharrow absent — all
   within 0.05 km of the ways' true lengths.
-- Live build (CI): pending at commit time, recorded below once the PR's CI run finishes.
+- Live build (CI run 45730369493, 2026-11-26 00:43 UTC, extract 261118 md5 fff2d426…,
+  Planetiler 0.8.3 image): schema examples 20/20 PASS in the image too; build 31 s;
+  **0.15 MB** (149,965 bytes), 1,762 `bike` features in 48 z14 tiles. km over the launch bbox:
+
+  | class | both | left | right | total |
+  |---|---|---|---|---|
+  | dedicated | 307.1 | 0.3 | 0.8 | **308.2** |
+  | lane | 0.6 | 1.0 | 0.3 | **1.8** |
+  | all | | | | **310.0** |
+
+  Sanity: dedicated is the same order as the 2026-11-19 audit's ~206 km, which covered
+  TA-Yafo only; the bbox also takes in Ramat Gan, Givatayim, Bnei Brak and the Yarkon park
+  paths, and the overlay counts footway/path + `bicycle=designated`. Lane km > 0, but only
+  1.8 km: painted on-road lanes are rare in OSM here (Tel Aviv builds sidewalk/median tracks).
+  The consistency-gate item will say whether that is OSM reality or a missed tagging pattern.
 
 ## Iteration loop
 
