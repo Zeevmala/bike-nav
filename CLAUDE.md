@@ -24,6 +24,7 @@ Planetiler → PMTiles for the basemap (OpenFreeMap only as a keyless dev fallba
 | `npm test` | Unit tests only |
 | `npm run qa:smoke` | Render smoke gate — builds with the `window.__map` QA oracle, serves `vite preview`, headless Chromium (playwright-core) must see MapLibre `load` with 0 console/page errors; screenshot → `scripts/qa/out/smoke.png`. With the own basemap (default) it needs `public/basemap.pmtiles` and fails unless the PMTiles source rendered features. `VITE_BASEMAP_STYLE` overrides the style URL, `VITE_BASEMAP=openfreemap` uses the dev fallback; `QA_CHROMIUM_PATH` picks a local Chromium. Runs in CI after verify and the tile build |
 | `npm run build:tiles` | `pipeline/build_tiles.sh`: Planetiler (OpenMapTiles profile, pinned `PLANETILER_IMAGE`) on the pinned extract (`pipeline/osm-extract.env`, shared with routing) clipped to `BASEMAP_BBOX` (= `LAUNCH_REGION.bbox`) → `public/basemap.pmtiles`; provenance + size in `pipeline/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
+| `npm run build:overlay` | `pipeline/build_overlay.sh`: bike overlay tileset. Planetiler `verify` on the schema's examples first (fails on any FAIL; 0.8.3 exits 0 on failures, so the summary is checked), then `generate-custom --schema=pipeline/bike-overlay.yml` (pinned `PLANETILER_IMAGE`) on the same pinned extract and `BASEMAP_BBOX` as the basemap (shared fetch/pins in `pipeline/lib.sh`) → `public/bike-overlay.pmtiles` (one `bike` line layer). Provenance in `pipeline/BUILD_INFO.overlay` (extract date + md5, engine, schema sha256, size, km per `class` × `side` measured from the z14 tiles by `scripts/overlay/measure-overlay.ts`, tile-clipped so buffers are not double-counted); both gitignored. `PLANETILER_JAR` runs a local jar instead of docker. Needs docker (or java), curl, md5sum, node. Runs in CI after `build:tiles` |
 | `routing/build.sh` | Builds Valhalla bicycle tiles with elevation from the pinned Geofabrik `israel-and-palestine` extract (`EXTRACT_DATE`, YYMMDD, in `pipeline/osm-extract.env`) using the pinned image (`VALHALLA_IMAGE`); output in `routing/data/`, provenance in `routing/BUILD_INFO` (both gitignored). Needs docker, curl, md5sum |
 | `docker compose -f routing/docker-compose.yml up -d` | Local Valhalla on http://localhost:8002 serving `routing/data/` |
 | `routing/smoke.sh` | Routing smoke: Habima → TAU `/route` with `costing=bicycle` must return a 4–15 km route (needs jq; `VALHALLA_URL` overrides) |
@@ -33,7 +34,7 @@ Planetiler → PMTiles for the basemap (OpenFreeMap only as a keyless dev fallba
 Commands added by queue items (routing stack, golden-route gate, tile build, render QA)
 must be added to this table in the same commit that creates them.
 
-CI: `.github/workflows/ci.yml` runs `npm run verify`, then `npm run build:tiles` and `npm run qa:smoke` on the own basemap, on every push and PR;
+CI: `.github/workflows/ci.yml` runs `npm run verify`, then `npm run build:tiles`, `npm run build:overlay` and `npm run qa:smoke` on the own basemap, on every push and PR;
 `.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` → `npm run verify:routes`
 when `routing/**`, the golden set, the gate or costing (`src/lib/profile.ts`) changes.
 

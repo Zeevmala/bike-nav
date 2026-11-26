@@ -109,6 +109,24 @@ quality and explainability. See [`VISION.md`](VISION.md) and
 - Gap: painted lanes (`cycleway=lane` on roads) are not in the OpenMapTiles schema, so the
   basemap shows only dedicated paths; showing lanes needs a custom Planetiler profile.
 
+## Bike overlay build (factory tick 2026-11-26)
+
+- `npm run build:overlay` (`pipeline/build_overlay.sh`): Planetiler 0.8.3 `verify` on the
+  generated schema's 20 examples, then `generate-custom` on the shared pinned extract and
+  launch bbox → `public/bike-overlay.pmtiles`; provenance + km per class × side in
+  `pipeline/BUILD_INFO.overlay`. Extract fetch/pins factored into `pipeline/lib.sh`, now
+  sourced by both Planetiler builds (`routing/build.sh` keeps its own copy for now).
+- First time Planetiler parsed `pipeline/bike-overlay.yml`: run locally with the 0.8.3 jar
+  (ghcr is blocked in the agent sandbox, GitHub releases are not): **20/20 examples PASS**.
+  Finding: 0.8.3's `verify` exits 0 even when examples FAIL (checked with a broken copy),
+  so the script fails on the summary line instead of the exit code.
+- km are measured from the z14 tiles with each tile's geometry clipped to the tile square
+  (`src/lib/tileLength.ts`), since Planetiler repeats each line in every tile's buffer.
+  Local end-to-end on a synthetic 4-way PBF (cycleway across tile edges, right lane, both
+  lanes, a sharrow): dedicated 1.1 km, lane right 0.9 / both 0.5 km, sharrow absent — all
+  within 0.05 km of the ways' true lengths.
+- Live build (CI): pending at commit time, recorded below once the PR's CI run finishes.
+
 ## Iteration loop
 
 Human / sprint cadence:

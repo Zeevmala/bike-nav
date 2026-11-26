@@ -107,7 +107,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       tiles cannot drift from the table. Add `npm run gen:overlay-schema`. Accept: test
       green; a hand edit to the YAML makes `npm run verify` fail; CLAUDE.md commands row.
       *(Done 2026-11-25: `src/lib/overlaySchema.ts` unrolls `classifyWay`'s precedence (way rules first; per class both > left+right→both > left/right) and the surface-key chain into one Planetiler feature block per (source rule, side outcome, surface class) — 56 feature blocks (14 rule outcomes × 4 surface classes), every boolean a single-key map (`__all__`/`__any__`/`__not__`, since Planetiler ORs multi-key maps), all strings quoted so `no` stays a string; `scripts/overlay/gen-schema.ts` writes `pipeline/bike-overlay.yml` (≈3.9k lines) with the 20 fixtures as `examples`. `overlaySchema.test.ts` (28 tests): byte-equal drift check (a hand edit fails verify — checked), and an interpreter of the emitted expressions matches `classifyWay` on all fixtures and 5000 seeded random tag sets. Planetiler itself never ran on it here (ghcr blocked in the sandbox); its `verify` on the examples is the first step of the overlay-build item. `npm run verify` green.)*
-- [ ] Overlay build: `pipeline/build_overlay.sh` (`npm run build:overlay`) runs the pinned
+- [x] Overlay build: `pipeline/build_overlay.sh` (`npm run build:overlay`) runs the pinned
       `PLANETILER_IMAGE` with `generate-custom --schema=pipeline/bike-overlay.yml` on the
       shared pinned extract (`pipeline/osm-extract.env`, same md5 allowlist + cache reuse as
       `build_tiles.sh`; factor the shared extract fetch into one sourced helper rather than
@@ -118,6 +118,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       `build:tiles`, with BUILD_INFO in the step summary. Accept: live CI build passes, size
       and km table recorded in PROJECT_STATE.md (sanity: dedicated km in the same order as
       the 2026-11-19 audit's ~206 km for TA-Yafo, lane km > 0); CLAUDE.md commands row.
+      *(Done 2026-11-26: `pipeline/build_overlay.sh` + `npm run build:overlay` — Planetiler `verify` gate (fails on the summary line: 0.8.3 exits 0 on FAILs), `generate-custom` on the shared extract/bbox, extract fetch + `PLANETILER_IMAGE`/`BASEMAP_BBOX` pins factored into `pipeline/lib.sh` (sourced by `build_tiles.sh` too); `scripts/overlay/measure-overlay.ts` + `src/lib/tileLength.ts` (tile-clipped z14 lengths, 8 tests) write km per class × side into `pipeline/BUILD_INFO.overlay`; CI step + step summary after `build:tiles`. Verified locally with the 0.8.3 jar (`PLANETILER_JAR`): schema examples 20/20 PASS, end-to-end on a synthetic PBF with km within 0.05 km of truth; the live size + km table is in PROJECT_STATE.md from the PR's CI run.)*
 - [ ] Render the overlay: second `pmtiles://` source + `bike` layers in `src/lib/basemap.ts`,
       colours from `INFRA_COLOR`, `line-offset` by `side` (right = positive along way
       direction; `both` draws centred) with zoom-ramped widths, under the route line and
