@@ -1,0 +1,97 @@
+name: Deploy preview link
+
+# Publishes the app as a static site on GitHub Pages after CI is green on main:
+# own basemap (+ bike overlay once `build:overlay` exists), self-hosted glyphs, no keys.
+# Routing comes from the repository variable ROUTING_URL (an HTTPS Valhalla). While it is
+# unset the build is view-only and the trip panel says routing is not available yet.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      base_url: ${{ steps.pages.outputs.base_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI just verified, not whatever main points at now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci
+      - name: Cache basemap inputs (pinned OSM extract + Planetiler sources)
+        uses: actions/cache@v4
+        with:
+          path: |
+            pipeline/.cache/*.osm.pbf
+            pipeline/.cache/sources
+          key: basemap-inputs-${{ hashFiles('pipeline/*.sh', 'pipeline/osm-extract.env') }}
+          restore-keys: basemap-inputs-
+      - name: Build basemap (Planetiler → public/basemap.pmtiles)
+        run: npm run build:tiles
+      - name: Build bike overlay (when the pipeline has it)
+        run: npm run --if-present build:overlay
+      - name: Build app for the Pages path
+        env:
+          VITE_ROUTING_URL: ${{ vars.ROUTING_URL }}
+        run: npm run build -- --base="${{ steps.pages.outputs.base_path }}/"
+      - name: Record what was published
+        env:
+          ROUTING_URL: ${{ vars.ROUTING_URL }}
+        run: |
+          {
+            echo '### Preview build'
+            echo "Commit: ${{ github.event.workflow_run.head_sha || github.sha }}"
+            if [ -n "$ROUTING_URL" ]; then echo "Routing: $ROUTING_URL"; else echo 'Routing: not configured (view-only build)'; fi
+            echo '```'
+            cat pipeline/BUILD_INFO
+            [ -f pipeline/BUILD_INFO.overlay ] && cat pipeline/BUILD_INFO.overlay
+            ls -lh dist/*.pmtiles
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Check the live link serves the page and PMTiles byte ranges
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -eu
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$URL") && [ "$code" = 200 ] && break
+            sleep 10
+          done
+          [ "$code" = 200 ] || { echo "page returned $code"; exit 1; }
+          # PMTiles needs HTTP range requests: a 200 with the whole file would mean no tiles.
+          range=$(curl -s -o /dev/null -w '%{http_code}' -r 0-126 "${URL}basemap.pmtiles")
+          echo "basemap.pmtiles range request → $range"
+          [ "$range" = 206 ]

@@ -1,10 +1,21 @@
 import { formatSurfaceClimb, INFRA_COLOR, INFRA_LABEL_HE, type Explanation } from '../lib/explain.ts'
 import { formatDistance, formatDuration } from '../lib/routing.ts'
-import { useTrip } from '../state/trip.ts'
+import { ROUTING_AVAILABLE, useTrip } from '../state/trip.ts'
 
 /** Trip summary: what to tap next, then distance, riding time and why this route. Hebrew, RTL. */
 export default function TripPanel() {
   const { origin, destination, route, status, error, clear, explanation, explainStatus } = useTrip()
+
+  if (!ROUTING_AVAILABLE) {
+    return (
+      <div className="trip-panel" dir="rtl" role="status" data-testid="routing-unavailable">
+        <div className="trip-row">
+          <span data-testid="trip-summary">תצוגה מקדימה: מפה ותשתית אופניים בלבד</span>
+        </div>
+        <div className="trip-note">תכנון מסלולים עדיין לא זמין בקישור הזה</div>
+      </div>
+    )
+  }
 
   let body: string
   if (!origin) body = 'הקישו על המפה לבחירת נקודת מוצא'
