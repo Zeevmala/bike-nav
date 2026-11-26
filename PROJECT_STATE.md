@@ -141,6 +141,25 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   1.8 km: painted on-road lanes are rare in OSM here (Tel Aviv builds sidewalk/median tracks).
   The consistency-gate item will say whether that is OSM reality or a missed tagging pattern.
 
+## Bike overlay on screen (factory tick 2026-11-26, 12:34 UTC)
+
+- `src/lib/basemap.ts`: second `pmtiles://` source `bike-overlay` + `bike-halo`/`bike` line
+  layers (INFRA_COLOR per class, zoom-ramped widths, `line-offset` by side: right = positive
+  along the way direction, `both` centred, ~1 px at z12 → 8 px at z18). They take the slot
+  of the basemap's `cycleway-halo`/`cycleway`, which are dropped when the overlay is present
+  (above roads and casings, below labels; the route line is added on top at runtime).
+- `MapView` reads the overlay's PMTiles header before creating the map; a missing or
+  unreadable file falls back to the basemap's own cycleway layers (dev-only warning). The
+  browser's own 404 line for the probe still appears in the console in that case.
+- `qa:smoke` now also requires overlay features, a visible © OpenStreetMap attribution, and
+  hit-tests across a one-sided painted lane at z17.5 (positive offset = right of direction).
+- Live CI run 45821678937: basemap 10,071 + overlay 1,457 rendered features; the picked lane
+  (left lane on שדרות יהודית, 34.79102,32.06993) was hit only on its left, 6–22.5 px from the
+  centreline. 22.5 px is wider than one 3.5 px line at ~6.5 px offset, so a second same-side
+  lane feature is probably nearby; the side check holds either way. Screenshots are in the
+  `qa-smoke` artifact (smoke.png, lane.png); the agent sandbox cannot download artifacts, so
+  the lane screenshot has not been looked at yet.
+
 ## Iteration loop
 
 Human / sprint cadence:
