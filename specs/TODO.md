@@ -119,7 +119,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       and km table recorded in PROJECT_STATE.md (sanity: dedicated km in the same order as
       the 2026-11-19 audit's ~206 km for TA-Yafo, lane km > 0); CLAUDE.md commands row.
       *(Done 2026-11-26: `pipeline/build_overlay.sh` + `npm run build:overlay` — Planetiler `verify` gate (fails on the summary line: 0.8.3 exits 0 on FAILs), `generate-custom` on the shared extract/bbox, extract fetch + `PLANETILER_IMAGE`/`BASEMAP_BBOX` pins factored into `pipeline/lib.sh` (sourced by `build_tiles.sh` too); `scripts/overlay/measure-overlay.ts` + `src/lib/tileLength.ts` (tile-clipped z14 lengths, 8 tests) write km per class × side into `pipeline/BUILD_INFO.overlay`; CI step + step summary after `build:tiles`. Verified locally with the 0.8.3 jar (`PLANETILER_JAR`): schema examples 20/20 PASS, end-to-end on a synthetic PBF with km within 0.05 km of truth; live CI 2026-11-26: examples 20/20 PASS in the 0.8.3 image, 0.15 MB, dedicated 308.2 km / lane 1.8 km over the launch bbox (table in PROJECT_STATE.md).)*
-- [ ] Render the overlay: second `pmtiles://` source + `bike` layers in `src/lib/basemap.ts`,
+- [x] Render the overlay: second `pmtiles://` source + `bike` layers in `src/lib/basemap.ts`,
       colours from `INFRA_COLOR`, `line-offset` by `side` (right = positive along way
       direction; `both` draws centred) with zoom-ramped widths, under the route line and
       above the road casing. The overlay replaces the basemap's own `cycleway`/`cycleway-halo`
@@ -128,6 +128,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       layers; `qa:smoke` fails unless overlay features render (like the basemap check) and
       the © OpenStreetMap attribution is still visible; screenshot zoomed on a street with a
       painted lane shows it offset to the correct side; `npm run verify` green.
+      *(Done 2026-11-26: `overlayLayers()` + `resolveOverlay` in basemap.ts, header probe in MapView degrades to the basemap's own cycleway layers; 7 style tests evaluate colour/offset/width expressions; qa:smoke requires overlay features, visible OSM attribution and a hit-tested lane side; verify green locally, live render checked in CI.)*
 - [ ] Overlay ↔ router consistency gate: in Routing CI (build the overlay there too, or reuse
       the CI artifact), `scripts/overlay/verify-overlay.ts` samples overlay features of each
       class (deterministic seed, ≥ 200 features or all), runs `/trace_attributes`

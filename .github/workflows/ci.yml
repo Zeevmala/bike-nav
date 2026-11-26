@@ -47,14 +47,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Chromium for the render smoke gate
         run: npx playwright-core install --with-deps chromium
-      - name: Render smoke gate (own basemap)
+      - name: Render smoke gate (own basemap + bike overlay)
         run: npm run qa:smoke
       - name: Upload smoke screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qa-smoke
-          path: scripts/qa/out/smoke.png
+          path: |
+            scripts/qa/out/smoke.png
+            scripts/qa/out/lane.png
           if-no-files-found: ignore
       - name: Upload basemap BUILD_INFO
         if: always()

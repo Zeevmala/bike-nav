@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
-import { Protocol } from 'pmtiles'
-import { buildBasemapStyle, glyphsUrl, resolveBasemap } from '../lib/basemap.ts'
+import { PMTiles, Protocol } from 'pmtiles'
+import { buildBasemapStyle, glyphsUrl, resolveBasemap, resolveOverlay } from '../lib/basemap.ts'
 import { INFRA_CLASSES, INFRA_COLOR } from '../lib/explain.ts'
 import { LAUNCH_REGION } from '../lib/region.ts'
 import { useTrip } from '../state/trip.ts'
@@ -11,20 +11,43 @@ import { useTrip } from '../state/trip.ts'
 // with the bike-first style from src/lib/basemap.ts. `VITE_BASEMAP=openfreemap` is the dev
 // fallback when no tiles are built; `VITE_BASEMAP_STYLE` overrides the style URL (the render
 // smoke gate uses it to prove it fails on a broken style). Never a basemap that needs a key.
+// The bike overlay (`pipeline/build_overlay.sh` → public/bike-overlay.pmtiles) replaces the
+// basemap's own cycleway layers when its file is there; `VITE_BIKE_OVERLAY_URL=off` drops it.
 const BASEMAP = resolveBasemap(import.meta.env, import.meta.env.BASE_URL)
-
-function basemapStyle(): string | maplibregl.StyleSpecification {
-  if (BASEMAP.kind === 'style') return BASEMAP.url
-  const abs = (u: string) => new URL(u, window.location.href).href
-  return buildBasemapStyle({
-    pmtilesUrl: abs(BASEMAP.url),
-    glyphs: glyphsUrl(window.location.origin, import.meta.env.BASE_URL),
-  })
-}
+const OVERLAY = resolveOverlay(import.meta.env, import.meta.env.BASE_URL)
 
 // PMTiles are read straight from the static file via HTTP range requests.
 const pmtilesProtocol = new Protocol()
 maplibregl.addProtocol('pmtiles', pmtilesProtocol.tile)
+
+const abs = (u: string) => new URL(u, window.location.href).href
+
+/**
+ * Read the overlay's PMTiles header once. Missing or unreadable → basemap-only (its own
+ * cycleway layers), with a warning in dev only: an optional layer is never an app error.
+ * On success the instance is shared with the protocol, so the header is not fetched twice.
+ */
+async function probeOverlay(url: string): Promise<boolean> {
+  const tiles = new PMTiles(url)
+  try {
+    await tiles.getHeader()
+    pmtilesProtocol.add(tiles)
+    return true
+  } catch (err) {
+    if (import.meta.env.DEV) console.warn(`bike overlay unavailable at ${url}, drawing basemap only:`, err)
+    return false
+  }
+}
+
+async function basemapStyle(): Promise<string | maplibregl.StyleSpecification> {
+  if (BASEMAP.kind === 'style') return BASEMAP.url
+  const overlayUrl = OVERLAY ? abs(OVERLAY) : null
+  return buildBasemapStyle({
+    pmtilesUrl: abs(BASEMAP.url),
+    glyphs: glyphsUrl(window.location.origin, import.meta.env.BASE_URL),
+    overlayUrl: overlayUrl && (await probeOverlay(overlayUrl)) ? overlayUrl : null,
+  })
+}
 
 // QA oracle for `npm run qa:smoke`: exposes the map and whether its `load` event fired.
 // Only present in dev or in a build made with VITE_QA_ORACLE=1, never in a normal build.
@@ -47,37 +70,49 @@ export default function MapView() {
   const container = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!container.current) return
-    const map = new maplibregl.Map({
-      container: container.current,
-      style: basemapStyle(),
-      center: [...LAUNCH_REGION.center],
-      zoom: LAUNCH_REGION.defaultZoom,
-      attributionControl: { compact: false },
+    const el = container.current
+    if (!el) return
+    let cancelled = false
+    let teardown = () => {}
+    void basemapStyle().then((style) => {
+      if (cancelled) return
+      teardown = mountMap(el, style)
     })
-    map.addControl(new maplibregl.NavigationControl(), 'top-right')
-    map.addControl(
-      new maplibregl.GeolocateControl({ trackUserLocation: true }),
-      'top-right',
-    )
-    // A→B: taps set origin then destination; the trip store fetches the route.
-    map.on('click', (e) => useTrip.getState().tap([e.lngLat.lng, e.lngLat.lat]))
-    const unbindTrip = bindTripLayers(map)
-    if (QA_ORACLE) {
-      const oracle = { map, loaded: false }
-      window.__map = oracle
-      map.once('load', () => {
-        oracle.loaded = true
-      })
-    }
     return () => {
-      unbindTrip()
-      if (window.__map?.map === map) delete window.__map
-      map.remove()
+      cancelled = true
+      teardown()
     }
   }, [])
 
   return <div ref={container} style={{ position: 'absolute', inset: 0 }} aria-label="Map" />
+}
+
+/** Create the map in `el`; returns its teardown. */
+function mountMap(el: HTMLDivElement, style: string | maplibregl.StyleSpecification): () => void {
+  const map = new maplibregl.Map({
+    container: el,
+    style,
+    center: [...LAUNCH_REGION.center],
+    zoom: LAUNCH_REGION.defaultZoom,
+    attributionControl: { compact: false },
+  })
+  map.addControl(new maplibregl.NavigationControl(), 'top-right')
+  map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true }), 'top-right')
+  // A→B: taps set origin then destination; the trip store fetches the route.
+  map.on('click', (e) => useTrip.getState().tap([e.lngLat.lng, e.lngLat.lat]))
+  const unbindTrip = bindTripLayers(map)
+  if (QA_ORACLE) {
+    const oracle = { map, loaded: false }
+    window.__map = oracle
+    map.once('load', () => {
+      oracle.loaded = true
+    })
+  }
+  return () => {
+    unbindTrip()
+    if (window.__map?.map === map) delete window.__map
+    map.remove()
+  }
 }
 
 const ROUTE_SOURCE = 'trip-route'
