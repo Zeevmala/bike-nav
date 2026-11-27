@@ -15,7 +15,8 @@
     "build:tiles": "bash pipeline/build_tiles.sh",
     "build:overlay": "bash pipeline/build_overlay.sh",
     "gen:overlay-schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/gen-schema.ts",
-    "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts"
+    "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts",
+    "verify:overlay": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/verify-overlay.ts"
   },
   "dependencies": {
     "maplibre-gl": "^5.24.1",

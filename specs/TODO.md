@@ -129,7 +129,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       the © OpenStreetMap attribution is still visible; screenshot zoomed on a street with a
       painted lane shows it offset to the correct side; `npm run verify` green.
       *(Done 2026-11-26: `overlayLayers()` + `resolveOverlay` in basemap.ts, header probe in MapView degrades to the basemap's own cycleway layers; 7 style tests evaluate colour/offset/width expressions; qa:smoke requires overlay features, visible OSM attribution and a hit-tested lane side; verify green locally, live render checked in CI.)*
-- [ ] Overlay ↔ router consistency gate: in Routing CI (build the overlay there too, or reuse
+- [x] Overlay ↔ router consistency gate: in Routing CI (build the overlay there too, or reuse
       the CI artifact), `scripts/overlay/verify-overlay.ts` samples overlay features of each
       class (deterministic seed, ≥ 200 features or all), runs `/trace_attributes`
       (`map_snap`, bicycle costing) on each feature's geometry in its drawn direction, and
@@ -141,6 +141,7 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
       `pipeline/bike-overlay.yml` and the script to `routing.yml` paths. Accept: live run
       prints agreement %; gate passes or findings are recorded in PROJECT_STATE.md;
       CLAUDE.md commands row.
+      *(Done 2026-11-27: `src/lib/overlayCheck.ts` (stitch tile-clipped pieces per way × class × side, Planetiler way id = tile id ÷ 10, mulberry32 seeded sample of 400 per class, own-way edges compared when matched else all, best of both directions for one-sided features, 2% length-weighted limit, XFAIL by way id + stale report; 19 tests) + `scripts/overlay/verify-overlay.ts` (`npm run verify:overlay`), `specs/overlay-known.json` (empty), Routing CI builds the overlay from routing/data's extract and runs the gate, paths widened. `npm run verify` green locally; live agreement % in PROJECT_STATE.md.)*
 
 ## Backlog (needs breakdown before queueing)
 

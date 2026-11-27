@@ -2,7 +2,9 @@ name: Routing
 
 # Builds the Valhalla bicycle graph from the pinned extract and checks that
 # Habima → Tel Aviv University returns a route, then runs the golden-route gate.
-# Runs when routing, costing, the golden set or the gate itself changes.
+# Then builds the bike overlay from the same extract and checks that the router counts what
+# the overlay draws (overlay ↔ router consistency gate).
+# Runs when routing, costing, the golden set, the overlay table/schema or a gate changes.
 on:
   pull_request:
     paths:
@@ -12,6 +14,13 @@ on:
       - 'scripts/routes/**'
       - 'src/lib/golden.ts'
       - 'src/lib/profile.ts'
+      - 'src/lib/bikeTags.ts'
+      - 'src/lib/overlayCheck.ts'
+      - 'pipeline/bike-overlay.yml'
+      - 'pipeline/build_overlay.sh'
+      - 'pipeline/lib.sh'
+      - 'scripts/overlay/**'
+      - 'specs/overlay-known.json'
       - '.github/workflows/routing.yml'
   push:
     branches: [main]
@@ -22,6 +31,13 @@ on:
       - 'scripts/routes/**'
       - 'src/lib/golden.ts'
       - 'src/lib/profile.ts'
+      - 'src/lib/bikeTags.ts'
+      - 'src/lib/overlayCheck.ts'
+      - 'pipeline/bike-overlay.yml'
+      - 'pipeline/build_overlay.sh'
+      - 'pipeline/lib.sh'
+      - 'scripts/overlay/**'
+      - 'specs/overlay-known.json'
       - '.github/workflows/routing.yml'
   workflow_dispatch:
 
@@ -50,6 +66,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Golden-route gate
         run: npm run verify:routes
       - name: Upload golden-route report
@@ -58,6 +75,18 @@ jobs:
         with:
           name: golden-routes-report
           path: scripts/routes/out/report.json
+          if-no-files-found: ignore
+      - run: npm ci
+      - name: Build bike overlay (same pinned extract, reused from routing/data)
+        run: npm run build:overlay
+      - name: Overlay ↔ router consistency gate
+        run: npm run verify:overlay
+      - name: Upload overlay consistency report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-consistency-report
+          path: scripts/overlay/out/report.json
           if-no-files-found: ignore
       - name: Service logs on failure
         if: failure()
