@@ -26,7 +26,18 @@ export const MIN_FEATURE_KM = 0.015
 
 /** Rank of a router class against the overlay classes; higher = more bike infrastructure. */
 export function infraRank(c: InfraClass): number {
-  return c === 'dedicated' ? 2 : c === 'lane' ? 1 : 0
+  // shared_path is car-free but shared with pedestrians: below paint for the overlay check
+  // (an overlay line drawn as dedicated/lane over a shared path is a mismatch), above quiet.
+  switch (c) {
+    case 'dedicated':
+      return 3
+    case 'lane':
+      return 2
+    case 'shared_path':
+      return 1
+    default:
+      return 0
+  }
 }
 
 /** Planetiler (feature_source_id_multiplier 10): tile feature id = way id × 10 + 2 for ways. */

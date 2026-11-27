@@ -46,9 +46,11 @@ describe('wayIdFromTileId', () => {
 })
 
 describe('infraRank', () => {
-  it('orders dedicated > lane > everything else', () => {
+  it('orders dedicated > lane > shared_path > everything else', () => {
     expect(infraRank('dedicated')).toBeGreaterThan(infraRank('lane'))
-    expect(infraRank('lane')).toBeGreaterThan(infraRank('quiet'))
+    expect(infraRank('lane')).toBeGreaterThan(infraRank('shared_path'))
+    expect(infraRank('shared_path')).toBeGreaterThan(infraRank('quiet'))
+    expect(infraRank('quiet')).toBe(infraRank('busy'))
     expect(infraRank('busy')).toBe(infraRank('unknown'))
   })
 })
@@ -186,13 +188,13 @@ describe('buildOverlayTraceRequest', () => {
 describe('mismatch diagnosis', () => {
   it('records raw router edge signatures and attributes the lower ones to drawn km', () => {
     const s = scoreEdges('dedicated', 5, [
-      { way_id: 5, use: 'footway', cycle_lane: 'dedicated', road_class: 'service_other', length: 0.3 },
+      { way_id: 5, use: 'footway', cycle_lane: 'shared', road_class: 'service_other', length: 0.3 },
       { way_id: 5, use: 'cycleway', road_class: 'service_other', length: 0.1 },
     ])
-    expect(Object.keys(s.routerEdges)).toContain('use=footway cycle_lane=dedicated road_class=service_other')
+    expect(Object.keys(s.routerEdges)).toContain('use=footway cycle_lane=shared road_class=service_other')
     const r = featureResult({ key: 'k', wayId: 5, class: 'dedicated', side: 'both', props: {}, km: 0.4 }, [{ direction: 'forward', score: s }], new Map())
     const shares = lowerEdgeShares(r)
-    expect(shares['use=footway cycle_lane=dedicated road_class=service_other → lane']).toBeCloseTo(0.3)
+    expect(shares['use=footway cycle_lane=shared road_class=service_other → shared_path']).toBeCloseTo(0.3)
     expect(Object.keys(shares)).toHaveLength(1)
     expect(mismatchBreakdown([r, f()], lowerEdgeShares)[0][1]).toBeCloseTo(0.3)
   })
