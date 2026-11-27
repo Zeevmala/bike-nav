@@ -160,6 +160,28 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   `qa-smoke` artifact (smoke.png, lane.png); the agent sandbox cannot download artifacts, so
   the lane screenshot has not been looked at yet.
 
+## Overlay ↔ router consistency gate (factory tick 2026-11-27, 00:34 UTC)
+
+- `npm run verify:overlay` (src/lib/overlayCheck.ts + scripts/overlay/verify-overlay.ts) runs in
+  Routing CI after the golden gate, on an overlay built from routing/data's extract. Seeded
+  sample of 400 dedicated + all 19 lane features (of 1,353 ≥ 15 m), map-matched under bicycle
+  costing; only the way's own matched edges are compared; mismatched ways get their OSM tags
+  from the extract via osmium.
+- **Live result (run 45918474643): FAIL, agreement 69.5% of 98.6 km sampled** (limit: ≤ 2%
+  mismatch). Lane: 19/19, 100%. Dedicated: 68.9%; 30.1 km drawn `dedicated` that the router
+  ranks lower, 182 ways, none unmatched.
+- Root cause is one wrong assumption in `bikeTags.ts` (flagged as hand-derived in item 1):
+  `highway=path|footway + bicycle=designated` does **not** become Valhalla `use=cycleway`. In the
+  pinned Valhalla it is `use=path` with
+  - `cycle_lane=dedicated` → our `lane`: 20.1 km (mostly `segregated=yes`), and
+  - `cycle_lane=shared` → our `quiet`: 9.0 km (`segregated=no` or untagged);
+  - small rest: footway sidewalks without cycle_lane (0.8 km), a residential road (0.2 km).
+  Top tag patterns: `highway=path bicycle=designated foot=designated segregated=yes` 19.1 km,
+  `… (no segregated)` 4.5 km, `… segregated=no` 3.4 km. These are Tel Aviv's sidewalk and
+  park bike paths, so this is a classification decision, not noise; XFAILing 182 ways would
+  hide it. Full list in the `overlay-consistency-report` artifact.
+- Routing CI on PR 5 stays red until the classification is fixed (queued as the next items).
+
 ## Iteration loop
 
 Human / sprint cadence:
