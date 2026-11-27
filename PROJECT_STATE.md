@@ -182,6 +182,29 @@ quality and explainability. See [`VISION.md`](VISION.md) and
   hide it. Full list in the `overlay-consistency-report` artifact.
 - Routing CI on PR 5 stays red until the classification is fixed (queued as the next items).
 
+## Shared-path class, router side (factory tick 2026-11-27, 12:34 UTC)
+
+`classifyEdge` now reads Valhalla's `cycle_lane` on car-free uses (path, footway, sidewalk,
+pedestrian, bridleway) as the split with pedestrians: `dedicated`/`separated` → our
+`dedicated`, `shared` → new class `shared_path` (שביל משותף להולכי רגל, ranked between
+`lane` and `quiet`). Costing untouched. Live Routing CI run 46000174448 (extract 261118):
+
+| Metric (12 bicycle golden cases) | Before | After |
+|---|---|---|
+| Default costing dedicated share | 44.7% | 57.4% |
+| comfort-v0 dedicated share | 46.2% | 60.0% |
+| comfort-v0 bike infra (dedicated + lane) | 60.0% | 60.0% |
+| comfort-v0 distance | 50.18 km | 50.18 km |
+| Golden gate | 13/13 (2 XFAIL) | 13/13 (2 XFAIL), profile ACCEPT |
+| Overlay gate, `dedicated` agreement | 69.5% | 89.6% (10.04 km mismatch, 400 sampled) |
+
+Finding: the 13.8 pp the explanation used to call "painted lane" on comfort-v0 routes was
+segregated designated paths (`use=path`, `cycle_lane=dedicated`), not paint; bike-infra share
+is unchanged because those km only moved from `lane` to `dedicated`. Shared paths now show
+separately (0.6–7.5% per route). Remaining overlay mismatch is almost all
+`highway=path|footway + bicycle=designated` drawn `dedicated` where Valhalla says
+`cycle_lane=shared` (9.2 km) — the overlay-side item fixes that; Routing CI stays red until then.
+
 ## Iteration loop
 
 Human / sprint cadence:
