@@ -13,9 +13,11 @@
  *
  * Report (every mismatch: way id, tile tags, drawn vs router classes) →
  * scripts/overlay/out/report.json. VALHALLA_URL overrides http://localhost:8002;
- * OVERLAY_SAMPLE=all checks every feature. Needs the overlay build (npm run build:overlay)
+ * OVERLAY_SAMPLE=all checks every feature. OVERLAY_OSM_PBF=<extract> (with `osmium` on PATH)
+ * adds each mismatched way's OSM tags to the report and a mismatch-by-tag-pattern table. Needs the overlay build (npm run build:overlay)
  * and the routing stack (routing/build.sh + docker compose up).
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -31,7 +33,11 @@ import {
   buildOverlayTraceRequest,
   featureResult,
   lineKm,
+  lowerEdgeShares,
   MAX_MISMATCH_SHARE,
+  mismatchBreakdown,
+  parseOplWay,
+  tagPattern,
   mergeScores,
   MIN_FEATURE_KM,
   SAMPLE_PER_CLASS,
@@ -164,6 +170,37 @@ for (const f of sample) {
 // --- 3. Verdict + report --------------------------------------------------------------
 const v = verdict(results, known)
 const mismatches = results.filter((r) => r.mismatchKm > 0).sort((a, b) => b.mismatchKm - a.mismatchKm)
+
+// OSM tags of the mismatched ways, from the pinned extract (diagnosis only).
+const pbf = process.env.OVERLAY_OSM_PBF
+const ids = [...new Set(mismatches.map((r) => r.wayId).filter((id): id is number => id !== null))]
+if (pbf && ids.length) {
+  try {
+    const opl = execFileSync('osmium', ['getid', pbf, ...ids.map((id) => `w${id}`), '-f', 'opl', '-o', '-'], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    const tagsById = new Map<number, Record<string, string>>()
+    for (const line of opl.split('\n')) {
+      const w = parseOplWay(line)
+      if (w) tagsById.set(w[0], w[1])
+    }
+    for (const r of mismatches) if (r.wayId !== null && tagsById.has(r.wayId)) r.osmTags = tagsById.get(r.wayId)
+    console.log(`OSM tags found for ${tagsById.size}/${ids.length} mismatched ways`)
+  } catch (err) {
+    console.log(`OSM tag lookup skipped: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`)
+  }
+}
+const table = (title: string, rows: [string, number][]) => {
+  if (!rows.length) return
+  console.log(title)
+  for (const [k, km] of rows.slice(0, 12)) console.log(`  ${km.toFixed(2).padStart(7)} km  ${k}`)
+}
+table('mismatch km by router edge (attributes → class):', mismatchBreakdown(results, lowerEdgeShares))
+table(
+  'mismatch km by OSM tag pattern:',
+  mismatchBreakdown(results, (r) => ({ [`${r.class}/${r.side} ← ${r.osmTags ? tagPattern(r.osmTags) : '(tags unavailable)'}`]: r.mismatchKm })),
+)
 for (const [cls, c] of Object.entries(v.byClass)) {
   console.log(
     `  ${cls.padEnd(9)} ${String(c.features).padStart(4)} features ${c.km.toFixed(1).padStart(6)} km  agreement ${c.agreementPct.toFixed(1)}%` +
@@ -200,6 +237,8 @@ writeFileSync(
       sampled: sample.length,
       missingIds,
       verdict: v,
+      byRouterEdge: mismatchBreakdown(results, lowerEdgeShares),
+      byTagPattern: mismatchBreakdown(results, (r) => ({ [r.osmTags ? tagPattern(r.osmTags) : '(tags unavailable)']: r.mismatchKm })),
       mismatches,
     },
     null,

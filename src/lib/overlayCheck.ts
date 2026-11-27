@@ -121,6 +121,13 @@ export interface EdgeScore {
   routerKm: Partial<Record<InfraClass, number>>
   /** The way's own edges were among the matched edges. */
   sameWay: boolean
+  /** km per raw router edge attributes (`edgeSignature`), for diagnosing a class mismatch. */
+  routerEdges: Record<string, number>
+}
+
+/** Raw Valhalla attributes behind a `classifyEdge` result, e.g. `use=footway cycle_lane=dedicated road_class=service_other`. */
+export function edgeSignature(e: ExplainEdge): string {
+  return `use=${e.use ?? '-'} cycle_lane=${e.cycle_lane ?? '-'} road_class=${e.road_class ?? '-'}`
 }
 
 /**
@@ -133,23 +140,31 @@ export function scoreEdges(drawn: OverlayClass, wayId: number | null, edges: rea
   const sameWay = own.length > 0
   const compared = sameWay ? own : edges
   const routerKm: Partial<Record<InfraClass, number>> = {}
+  const routerEdges: Record<string, number> = {}
   let comparedKm = 0
   let lowerKm = 0
   for (const e of compared) {
     const km = e.length ?? 0
     const cls = classifyEdge(e)
     routerKm[cls] = (routerKm[cls] ?? 0) + km
+    const sig = edgeSignature(e)
+    routerEdges[sig] = (routerEdges[sig] ?? 0) + km
     comparedKm += km
     if (infraRank(cls) < infraRank(drawn)) lowerKm += km
   }
-  return { comparedKm, lowerKm, routerKm, sameWay }
+  return { comparedKm, lowerKm, routerKm, sameWay, routerEdges }
 }
 
 /** One feature traced as several stitched lines: sum the per-line scores. */
 export function mergeScores(scores: readonly EdgeScore[]): EdgeScore {
   const routerKm: Partial<Record<InfraClass, number>> = {}
-  for (const s of scores) for (const [k, v] of Object.entries(s.routerKm) as [InfraClass, number][]) routerKm[k] = (routerKm[k] ?? 0) + v
+  const routerEdges: Record<string, number> = {}
+  for (const s of scores) {
+    for (const [k, v] of Object.entries(s.routerKm) as [InfraClass, number][]) routerKm[k] = (routerKm[k] ?? 0) + v
+    for (const [k, v] of Object.entries(s.routerEdges)) routerEdges[k] = (routerEdges[k] ?? 0) + v
+  }
   return {
+    routerEdges,
     comparedKm: scores.reduce((a, s) => a + s.comparedKm, 0),
     lowerKm: scores.reduce((a, s) => a + s.lowerKm, 0),
     routerKm,
@@ -170,7 +185,10 @@ export interface FeatureResult {
   /** Drawn km attributed to the mismatch (`lowerShare × km`). */
   mismatchKm: number
   routerKm: Partial<Record<InfraClass, number>>
+  routerEdges: Record<string, number>
   sameWay: boolean
+  /** The way's OSM tags, when the gate was given the extract (OVERLAY_OSM_PBF + osmium). */
+  osmTags?: Record<string, string>
   error?: string
   xfail?: string
 }
@@ -200,6 +218,7 @@ export function featureResult(
     lowerShare,
     mismatchKm: lowerShare * f.km,
     routerKm: best?.score?.routerKm ?? {},
+    routerEdges: best?.score?.routerEdges ?? {},
     sameWay: best?.score?.sameWay ?? false,
   }
   if (!best) base.error = tries.map((t) => t.error).filter(Boolean).join('; ') || 'no edges matched'
@@ -280,4 +299,61 @@ export function buildOverlayTraceRequest(line: readonly LngLat[]) {
       action: 'include',
     },
   }
+}
+
+/**
+ * Mismatched km grouped by a key (a router edge signature, an OSM tag pattern), largest
+ * first: the diagnosis printed after a failing run.
+ */
+export function mismatchBreakdown(results: readonly FeatureResult[], keysOf: (r: FeatureResult) => Record<string, number>): [string, number][] {
+  const acc: Record<string, number> = {}
+  for (const r of results) {
+    if (r.mismatchKm <= 0 || r.xfail) continue
+    for (const [k, w] of Object.entries(keysOf(r))) acc[k] = (acc[k] ?? 0) + w
+  }
+  return Object.entries(acc).sort((a, b) => b[1] - a[1])
+}
+
+/** The lower-ranked router edges of a mismatch, km each, scaled to the drawn length. */
+export function lowerEdgeShares(r: FeatureResult): Record<string, number> {
+  const total = Object.values(r.routerEdges).reduce((a, b) => a + b, 0)
+  if (total <= 0) return { [r.error ? 'unmatched' : 'no edges']: r.mismatchKm }
+  const out: Record<string, number> = {}
+  for (const [sig, km] of Object.entries(r.routerEdges)) {
+    const cls = classifyEdge(parseSignature(sig))
+    if (infraRank(cls) < infraRank(r.class)) out[`${sig} → ${cls}`] = (km / total) * r.km
+  }
+  return out
+}
+
+function parseSignature(sig: string): ExplainEdge {
+  const m = Object.fromEntries(sig.split(' ').map((kv) => kv.split('=') as [string, string]))
+  const v = (k: string) => (m[k] && m[k] !== '-' ? m[k] : undefined)
+  return { use: v('use'), cycle_lane: v('cycle_lane'), road_class: v('road_class') }
+}
+
+/** Bike-relevant OSM tags of a way, as one pattern string (missing keys omitted). */
+export const PATTERN_KEYS = ['highway', 'bicycle', 'foot', 'segregated', 'footway', 'cycleway', 'oneway', 'oneway:bicycle'] as const
+export function tagPattern(tags: Readonly<Record<string, string>>): string {
+  return PATTERN_KEYS.filter((k) => tags[k] !== undefined).map((k) => `${k}=${tags[k]}`).join(' ') || '(no tags)'
+}
+
+/** One `osmium cat -f opl` line → [way id, tags]; null for non-way lines. */
+export function parseOplWay(line: string): [number, Record<string, string>] | null {
+  const m = /^w(\d+)\s/.exec(line)
+  if (!m) return null
+  const t = line.split(' ').find((f) => f.startsWith('T'))
+  const tags: Record<string, string> = {}
+  if (t && t.length > 1) {
+    for (const kv of t.slice(1).split(',')) {
+      const i = kv.indexOf('=')
+      if (i > 0) tags[unescapeOpl(kv.slice(0, i))] = unescapeOpl(kv.slice(i + 1))
+    }
+  }
+  return [Number(m[1]), tags]
+}
+
+/** OPL escapes `%`, space, `,`, `=`, `@` and non-ASCII as `%<hex>%`. */
+function unescapeOpl(s: string): string {
+  return s.replace(/%([0-9a-fA-F]+)%/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
 }

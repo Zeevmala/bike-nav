@@ -5,7 +5,11 @@ import {
   featureResult,
   infraRank,
   lineKm,
+  lowerEdgeShares,
   mergeScores,
+  mismatchBreakdown,
+  parseOplWay,
+  tagPattern,
   sampleByClass,
   scoreEdges,
   stitch,
@@ -26,6 +30,7 @@ const f = (over: Partial<FeatureResult> = {}): FeatureResult => ({
   lowerShare: 0,
   mismatchKm: 0,
   routerKm: {},
+  routerEdges: {},
   sameWay: true,
   ...over,
 })
@@ -123,8 +128,8 @@ describe('scoreEdges', () => {
 
 describe('featureResult', () => {
   const feat = { key: 'k', wayId: 7, class: 'lane' as const, side: 'left' as const, props: {}, km: 0.5 }
-  const good = { comparedKm: 0.5, lowerKm: 0, routerKm: { lane: 0.5 }, sameWay: true }
-  const bad = { comparedKm: 0.5, lowerKm: 0.5, routerKm: { busy: 0.5 }, sameWay: true }
+  const good = { comparedKm: 0.5, lowerKm: 0, routerKm: { lane: 0.5 }, sameWay: true, routerEdges: {} }
+  const bad = { comparedKm: 0.5, lowerKm: 0.5, routerKm: { busy: 0.5 }, sameWay: true, routerEdges: {} }
   it('keeps the better direction', () => {
     const r = featureResult(feat, [{ direction: 'reverse', score: bad }, { direction: 'forward', score: good }], new Map())
     expect(r.direction).toBe('forward')
@@ -175,5 +180,31 @@ describe('buildOverlayTraceRequest', () => {
     expect(r.shape_match).toBe('map_snap')
     expect(r.costing).toBe('bicycle')
     expect(r.filters.attributes).toContain('edge.way_id')
+  })
+})
+
+describe('mismatch diagnosis', () => {
+  it('records raw router edge signatures and attributes the lower ones to drawn km', () => {
+    const s = scoreEdges('dedicated', 5, [
+      { way_id: 5, use: 'footway', cycle_lane: 'dedicated', road_class: 'service_other', length: 0.3 },
+      { way_id: 5, use: 'cycleway', road_class: 'service_other', length: 0.1 },
+    ])
+    expect(Object.keys(s.routerEdges)).toContain('use=footway cycle_lane=dedicated road_class=service_other')
+    const r = featureResult({ key: 'k', wayId: 5, class: 'dedicated', side: 'both', props: {}, km: 0.4 }, [{ direction: 'forward', score: s }], new Map())
+    const shares = lowerEdgeShares(r)
+    expect(shares['use=footway cycle_lane=dedicated road_class=service_other → lane']).toBeCloseTo(0.3)
+    expect(Object.keys(shares)).toHaveLength(1)
+    expect(mismatchBreakdown([r, f()], lowerEdgeShares)[0][1]).toBeCloseTo(0.3)
+  })
+  it('an unmatched feature is attributed to "unmatched"', () => {
+    expect(lowerEdgeShares(f({ km: 0.2, mismatchKm: 0.2, error: 'x' }))).toEqual({ unmatched: 0.2 })
+  })
+  it('tagPattern keeps the bike-relevant keys in a fixed order', () => {
+    expect(tagPattern({ segregated: 'no', highway: 'footway', bicycle: 'designated', name: 'x' })).toBe('highway=footway bicycle=designated segregated=no')
+  })
+  it('parses osmium OPL way lines, unescaping %xx%', () => {
+    const line = 'w123 v4 dV c1 t2020-01-01T00:00:00Z i1 ugeo Thighway=footway,bicycle=designated,name=%5de%%5e1% Nn1,n2'
+    expect(parseOplWay(line)).toEqual([123, { highway: 'footway', bicycle: 'designated', name: 'מס' }])
+    expect(parseOplWay('n1 v1 Tx=y')).toBeNull()
   })
 })
