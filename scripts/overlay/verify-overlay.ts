@@ -8,7 +8,7 @@
  * drawn direction (a left-side facility is ridden against the way; both directions are tried
  * for one-sided features and the better one kept), and the router's `classifyEdge` class of
  * the matched edges is compared with the drawn class, length-weighted. Fails when the overlay
- * draws `lane`/`dedicated` where the router's class is lower on more than 2% of sampled
+ * draws `dedicated`/`lane`/`shared_path` where the router's class is lower on more than 2% of sampled
  * overlay length. Known disagreements are XFAIL by way id in specs/overlay-known.json.
  *
  * Report (every mismatch: way id, tile tags, drawn vs router classes) →

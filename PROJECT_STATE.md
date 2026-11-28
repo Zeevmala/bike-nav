@@ -205,6 +205,23 @@ separately (0.6–7.5% per route). Remaining overlay mismatch is almost all
 `highway=path|footway + bicycle=designated` drawn `dedicated` where Valhalla says
 `cycle_lane=shared` (9.2 km) — the overlay-side item fixes that; Routing CI stays red until then.
 
+## Shared-path class, overlay side (factory tick 2026-11-28, 00:34 UTC)
+
+The overlay now classifies designated paths the way the pinned Valhalla 3.9.3 graph Lua does
+(`lua/graph.lua`): `foot=no`-like → use=cycleway, cycle_lane=separated (dedicated);
+`highway=path|footway + bicycle=designated` → segregated=yes → dedicated, else → new overlay
+class `shared_path` (purple, width between lane and dedicated); `footway=sidewalk|crossing`
+and bridleways draw nothing (Valhalla gives them their own use without a path cycle_lane).
+Expected effect on the gate: the 9.2 km of `cycle_lane=shared` paths move from drawn
+`dedicated` to drawn `shared_path` (agreement), and 0.8 km of designated sidewalks stop being
+drawn. Live `verify:overlay` result: pending the Routing CI run on this PR.
+
+Finding (not acted on, router side): Valhalla also sets cycle_lane=shared on any path or
+footway where bikes are merely allowed (path default, `bicycle=yes`), so `classifyEdge`
+credits those as `shared_path` too. The overlay draws only designated ones, which keeps the
+gate one-sided-safe, but the route explanation may over-credit plain footways; worth a look
+when the LTS model lands.
+
 ## Iteration loop
 
 Human / sprint cadence:

@@ -1,38 +1,38 @@
 {
-  "$comment": "OSM tag sets → expected bike overlay features (src/lib/bikeTags.ts classifyWay) AND the Valhalla edge the router should build from the same way (fields as serialised by /trace_attributes). Valhalla expectations are hand-derived from Valhalla 3.9's OSM tag handling; the live overlay ↔ router gate (specs/TODO.md) checks them against the real graph. `overlay: []` means the map draws nothing for the way.",
+  "$comment": "OSM tag sets → expected bike overlay features (src/lib/bikeTags.ts classifyWay) AND the Valhalla edge the router should build from the same way (fields as serialised by /trace_attributes). Valhalla expectations follow the pinned Valhalla 3.9.3 graph Lua (lua/graph.lua: `use`, and cycle_lane on cycleway/footway/path from foot access + `segregated`); the live overlay ↔ router gate (specs/TODO.md) checks them against the real graph. `overlay: []` means the map draws nothing for the way.",
   "fixtures": [
     {
       "id": "rothschild-median-cycleway",
       "note": "Unnamed centre-median cycleway on Rothschild Blvd (PROJECT_STATE.md F1)",
       "tags": { "highway": "cycleway", "segregated": "yes", "foot": "designated", "surface": "asphalt" },
       "overlay": [{ "class": "dedicated", "side": "both", "surface": "smooth" }],
-      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other", "surface": "paved_smooth" }
+      "valhalla": { "use": "cycleway", "cycle_lane": "dedicated", "road_class": "service_other", "surface": "paved_smooth" }
     },
     {
       "id": "cycleway-paving-stones",
       "tags": { "highway": "cycleway", "surface": "paving_stones", "name": "שביל האופניים" },
       "overlay": [{ "class": "dedicated", "side": "both", "surface": "smooth" }],
-      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other", "surface": "paved" }
+      "valhalla": { "use": "cycleway", "cycle_lane": "dedicated", "road_class": "service_other", "surface": "paved" }
     },
     {
       "id": "cycleway-unknown-surface",
       "note": "Unmapped surface value → unknown, never guessed",
       "tags": { "highway": "cycleway", "surface": "tartan_xyz" },
       "overlay": [{ "class": "dedicated", "side": "both", "surface": "unknown" }],
-      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other" }
+      "valhalla": { "use": "cycleway", "cycle_lane": "dedicated", "road_class": "service_other" }
     },
     {
       "id": "path-designated",
-      "note": "Shared park path signed for bikes",
+      "note": "Shared park path signed for bikes, no segregated tag: Valhalla assumes shared (cycle_lane=shared)",
       "tags": { "highway": "path", "bicycle": "designated", "foot": "designated", "surface": "compacted" },
-      "overlay": [{ "class": "dedicated", "side": "both", "surface": "rough" }],
-      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other", "surface": "compacted" }
+      "overlay": [{ "class": "shared_path", "side": "both", "surface": "rough" }],
+      "valhalla": { "use": "path", "cycle_lane": "shared", "road_class": "service_other", "surface": "compacted" }
     },
     {
       "id": "footway-designated",
       "tags": { "highway": "footway", "bicycle": "designated" },
-      "overlay": [{ "class": "dedicated", "side": "both", "surface": "unknown" }],
-      "valhalla": { "use": "cycleway", "cycle_lane": "none", "road_class": "service_other" }
+      "overlay": [{ "class": "shared_path", "side": "both", "surface": "unknown" }],
+      "valhalla": { "use": "footway", "cycle_lane": "shared", "road_class": "service_other" }
     },
     {
       "id": "footway-bicycle-no",
@@ -42,10 +42,44 @@
     },
     {
       "id": "footway-bicycle-yes",
-      "note": "Bikes allowed but nothing built for them: router counts it quiet, overlay draws nothing",
+      "note": "Bikes allowed on a footway: the router credits shared_path, the overlay draws only designated paths",
       "tags": { "highway": "footway", "bicycle": "yes" },
       "overlay": [],
-      "valhalla": { "use": "footway", "cycle_lane": "none", "road_class": "service_other" }
+      "valhalla": { "use": "footway", "cycle_lane": "shared", "road_class": "service_other" }
+    },
+    {
+      "id": "path-designated-segregated",
+      "note": "Tel Aviv's commonest bike path pattern (19.1 km in the 2026-11-27 gate): a sidewalk-side path split between bikes and people",
+      "tags": { "highway": "path", "bicycle": "designated", "foot": "designated", "segregated": "yes", "surface": "asphalt" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "smooth" }],
+      "valhalla": { "use": "path", "cycle_lane": "dedicated", "road_class": "service_other", "surface": "paved_smooth" }
+    },
+    {
+      "id": "path-designated-segregated-no",
+      "tags": { "highway": "path", "bicycle": "designated", "foot": "designated", "segregated": "no", "surface": "paving_stones" },
+      "overlay": [{ "class": "shared_path", "side": "both", "surface": "smooth" }],
+      "valhalla": { "use": "path", "cycle_lane": "shared", "road_class": "service_other", "surface": "paved" }
+    },
+    {
+      "id": "path-designated-foot-no",
+      "note": "No pedestrians: Valhalla promotes it to use=cycleway, cycle_lane=separated",
+      "tags": { "highway": "path", "bicycle": "designated", "foot": "no" },
+      "overlay": [{ "class": "dedicated", "side": "both", "surface": "unknown" }],
+      "valhalla": { "use": "cycleway", "cycle_lane": "separated", "road_class": "service_other" }
+    },
+    {
+      "id": "sidewalk-designated",
+      "note": "footway=sidewalk is use=sidewalk in Valhalla, which skips the path cycle_lane: nothing drawn",
+      "tags": { "highway": "footway", "footway": "sidewalk", "bicycle": "designated" },
+      "overlay": [],
+      "valhalla": { "use": "sidewalk", "cycle_lane": "none", "road_class": "service_other" }
+    },
+    {
+      "id": "bridleway-designated",
+      "note": "use=bridleway skips the path cycle_lane: nothing drawn",
+      "tags": { "highway": "bridleway", "bicycle": "designated" },
+      "overlay": [],
+      "valhalla": { "use": "bridleway", "cycle_lane": "none", "road_class": "service_other" }
     },
     {
       "id": "track-both",

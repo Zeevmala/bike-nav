@@ -15,6 +15,7 @@ import {
   resolveOverlay,
 } from './basemap.ts'
 import { INFRA_COLOR } from './explain.ts'
+import { OVERLAY_CLASSES } from './bikeTags.ts'
 import { OVERLAY_LAYER, OVERLAY_MIN_ZOOM } from './overlaySchema.ts'
 
 const style = buildBasemapStyle({
@@ -171,6 +172,9 @@ describe('bike overlay layers', () => {
     const rgb = (hex: string) => evalPaint('line-color', hex, 16, {})
     expect(evalPaint('line-color', color, 16, { class: 'dedicated' })).toBe(rgb(INFRA_COLOR.dedicated))
     expect(evalPaint('line-color', color, 16, { class: 'lane' })).toBe(rgb(INFRA_COLOR.lane))
+    expect(evalPaint('line-color', color, 16, { class: 'shared_path' })).toBe(rgb(INFRA_COLOR.shared_path))
+    // every overlay class gets its own colour, never the unknown fallback
+    for (const cls of OVERLAY_CLASSES) expect(evalPaint('line-color', color, 16, { class: cls })).not.toBe(rgb(INFRA_COLOR.unknown))
   })
 
   it('offsets right-side infra to the right of the way direction, left to the left, both centred', () => {
@@ -190,11 +194,13 @@ describe('bike overlay layers', () => {
   it('ramps widths with zoom; a painted lane is thinner than a dedicated path; halo wider than line', () => {
     const w = (id: string, z: number, cls: string) =>
       evalPaint('line-width', layer(withOverlay, id).paint['line-width'], z, { class: cls }) as number
-    for (const cls of ['dedicated', 'lane']) {
+    for (const cls of OVERLAY_CLASSES) {
       expect(w('bike', 18, cls)).toBeGreaterThan(w('bike', 13, cls))
       for (const z of [12, 15, 18]) expect(w('bike-halo', z, cls)).toBeGreaterThan(w('bike', z, cls))
     }
     expect(w('bike', 16, 'lane')).toBeLessThan(w('bike', 16, 'dedicated'))
+    expect(w('bike', 16, 'shared_path')).toBeLessThan(w('bike', 16, 'dedicated'))
+    expect(w('bike', 16, 'shared_path')).toBeGreaterThan(w('bike', 16, 'lane'))
   })
 
   it('without the overlay, the basemap keeps its own cycleway layers and no overlay source', () => {

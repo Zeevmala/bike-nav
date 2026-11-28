@@ -319,9 +319,12 @@ export const BASEMAP_BIKE_LAYERS: readonly string[] = ['cycleway-halo', 'cyclewa
 /** +1 right of the OSM way direction, −1 left, 0 for `both` (drawn centred). */
 const SIDE_SIGN: ExpressionSpecification = ['match', ['get', 'side'], 'right', 1, 'left', -1, 0]
 
-/** Per-class value: dedicated is the wider, stronger line; a painted lane is thinner. */
-const byClass = (dedicated: number, lane: number): ExpressionSpecification =>
-  ['match', ['get', 'class'], 'dedicated', dedicated, lane]
+/**
+ * Per-class value: dedicated is the wider, stronger line; a painted lane is thinner; a path
+ * shared with pedestrians sits between them (car-free, but slower than a dedicated path).
+ */
+const byClass = (dedicated: number, lane: number, sharedPath: number): ExpressionSpecification =>
+  ['match', ['get', 'class'], 'dedicated', dedicated, 'shared_path', sharedPath, lane]
 
 /** Zoom ramp whose stop values are data expressions (zoom must stay the outer input). */
 const dataRamp = (...stops: (number | ExpressionSpecification)[]): ExpressionSpecification =>
@@ -342,6 +345,7 @@ export const OVERLAY_COLOR: ExpressionSpecification = [
   ['get', 'class'],
   'dedicated', INFRA_COLOR.dedicated,
   'lane', INFRA_COLOR.lane,
+  'shared_path', INFRA_COLOR.shared_path,
   INFRA_COLOR.unknown,
 ]
 
@@ -360,7 +364,7 @@ export function overlayLayers(): LayerSpecification[] {
       id: 'bike-halo',
       paint: {
         'line-color': PALETTE.cyclewayHalo,
-        'line-width': dataRamp(12, byClass(2.5, 2), 18, byClass(9, 6.5)),
+        'line-width': dataRamp(12, byClass(2.5, 2, 2.25), 18, byClass(9, 6.5, 7.5)),
         'line-offset': OVERLAY_OFFSET,
       },
     },
@@ -369,7 +373,7 @@ export function overlayLayers(): LayerSpecification[] {
       id: 'bike',
       paint: {
         'line-color': OVERLAY_COLOR,
-        'line-width': dataRamp(12, byClass(1.25, 1), 18, byClass(5, 3.5)),
+        'line-width': dataRamp(12, byClass(1.25, 1, 1.1), 18, byClass(5, 3.5, 4.25)),
         'line-offset': OVERLAY_OFFSET,
       },
     },
