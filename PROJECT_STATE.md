@@ -214,7 +214,18 @@ class `shared_path` (purple, width between lane and dedicated); `footway=sidewal
 and bridleways draw nothing (Valhalla gives them their own use without a path cycle_lane).
 Expected effect on the gate: the 9.2 km of `cycle_lane=shared` paths move from drawn
 `dedicated` to drawn `shared_path` (agreement), and 0.8 km of designated sidewalks stop being
-drawn. Live `verify:overlay` result: pending the Routing CI run on this PR.
+drawn. Live Routing CI run 46088961312 (extract 261118): Planetiler schema examples 25/25
+PASS; golden gate 13/13 (2 XFAIL), comfort-v0 ACCEPT, numbers unchanged; **overlay gate
+PASS, 99.98% agreement of 144.5 km sampled** (was 89.6%, red):
+
+| Class | Features sampled | km | Agreement |
+|---|---|---|---|
+| dedicated | 400 | 106.7 | 100.0% |
+| lane | 19 (all) | 1.8 | 100.0% |
+| shared_path | 290 (all) | 36.0 | 99.9% |
+
+Only leftover: way 1230288700 (22 m shared_path, segregated=no) snaps to a turn channel, not
+its own way, 0.02 km; well under the 2% limit, so no XFAIL entry. Routing CI on PR 5 is green.
 
 Finding (not acted on, router side): Valhalla also sets cycle_lane=shared on any path or
 footway where bikes are merely allowed (path default, `bicycle=yes`), so `classifyEdge`
