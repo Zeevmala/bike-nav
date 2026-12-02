@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   buildRouteRequest,
   decodePolyline,
+  DEFAULT_ROUTING_URL,
   fetchRoute,
   formatDistance,
   formatDuration,
   nextTripPoints,
   parseRouteResponse,
+  resolveRoutingUrl,
   routeUrl,
 } from './routing.ts'
 import type { LngLat } from './region.ts'
@@ -142,5 +144,21 @@ describe('nextTripPoints', () => {
     expect(s).toEqual({ origin: HABIMA, destination: TAU })
     s = nextTripPoints(s, [34.77, 32.06])
     expect(s).toEqual({ origin: [34.77, 32.06], destination: null })
+  })
+})
+
+describe('resolveRoutingUrl', () => {
+  it('uses VITE_ROUTING_URL when set, in dev and production', () => {
+    expect(resolveRoutingUrl({ VITE_ROUTING_URL: 'https://route.example' }, false)).toBe('https://route.example')
+    expect(resolveRoutingUrl({ VITE_ROUTING_URL: 'https://route.example' }, true)).toBe('https://route.example')
+  })
+  it('falls back to the local Valhalla only on a dev server', () => {
+    expect(resolveRoutingUrl({}, true)).toBe(DEFAULT_ROUTING_URL)
+    expect(resolveRoutingUrl({ VITE_ROUTING_URL: '' }, true)).toBe(DEFAULT_ROUTING_URL)
+  })
+  it('has no routing in a production build without a URL, or when switched off', () => {
+    expect(resolveRoutingUrl({}, false)).toBeNull()
+    expect(resolveRoutingUrl({ VITE_ROUTING_URL: '  ' }, false)).toBeNull()
+    expect(resolveRoutingUrl({ VITE_ROUTING_URL: 'off' }, true)).toBeNull()
   })
 })

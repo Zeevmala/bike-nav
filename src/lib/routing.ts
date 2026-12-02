@@ -12,6 +12,19 @@ import { ACTIVE_PROFILE, toCostingOptions, type BicycleCostingOptions } from './
 export const DEFAULT_ROUTING_URL = 'http://localhost:8002'
 
 /**
+ * The Valhalla base URL the app should call, or null when this build has no routing backend.
+ * `VITE_ROUTING_URL` wins ('off' disables routing); otherwise only a dev server falls back to
+ * the local compose stack. A production build without a URL (e.g. the static preview link)
+ * must say routing is unavailable instead of failing every tap against the rider's localhost.
+ */
+export function resolveRoutingUrl(env: { VITE_ROUTING_URL?: string }, dev: boolean): string | null {
+  const url = env.VITE_ROUTING_URL?.trim()
+  if (url === 'off') return null
+  if (url) return url
+  return dev ? DEFAULT_ROUTING_URL : null
+}
+
+/**
  * Decode a Google-style encoded polyline into GeoJSON [lng, lat] pairs.
  * Valhalla encodes with precision 6 ("polyline6"); Google's examples use 5.
  * Throws on a truncated string instead of returning a silently wrong shape.
