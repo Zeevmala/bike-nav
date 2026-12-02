@@ -56,7 +56,7 @@ npm run verify:routes                              # golden-route gate (12 TLV O
 
 - **In the app:** with Valhalla up, `npm run dev` and tap the map twice (origin, then
   destination) to get a bicycle route with distance and riding time. The app calls
-  `VITE_ROUTING_URL` (default `http://localhost:8002`) with `GET /route?json=…` so the
+  `VITE_ROUTING_URL` (dev default `http://localhost:8002`; a build without it is view-only and says so) with `GET /route?json=…` so the
   browser sends no CORS preflight.
 - **Inputs are pinned:** Geofabrik `israel-and-palestine-<YYMMDD>.osm.pbf` (`EXTRACT_DATE`
   in `pipeline/osm-extract.env`, shared with the basemap, md5-checked) and the Valhalla image tag (`VALHALLA_IMAGE`; keep

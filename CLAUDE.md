@@ -38,6 +38,7 @@ Commands added by queue items (routing stack, golden-route gate, tile build, ren
 must be added to this table in the same commit that creates them.
 
 CI: `.github/workflows/ci.yml` runs `npm run verify`, then `npm run build:tiles`, `npm run build:overlay` and `npm run qa:smoke` on the own basemap, on every push and PR;
+`.github/workflows/pages.yml` publishes the preview link (GitHub Pages) after CI is green on main: basemap + overlay rebuilt, `--base` = the Pages path, routing from the repo variable `ROUTING_URL` (unset = view-only build that says so), then checks the live page and a PMTiles range request (206);
 `.github/workflows/routing.yml` runs `routing/build.sh` → compose up → `routing/smoke.sh` → `npm run verify:routes`
 → `npm run build:overlay` → `npm run verify:overlay` when `routing/**`, the golden set, a gate, costing
 (`src/lib/profile.ts`), the ratchet (`src/lib/ratchet.ts`, `specs/route-baseline.json`), or the overlay table/schema/build (`src/lib/bikeTags.ts`, `pipeline/bike-overlay.yml`) changes;

@@ -7,7 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_BASEMAP?: string
   /** Where basemap.pmtiles is served (default `<base>basemap.pmtiles`). */
   readonly VITE_BASEMAP_URL?: string
-  /** Valhalla base URL for `/route` (default http://localhost:8002). */
+  /** Valhalla base URL for `/route`; 'off' disables. Unset: localhost:8002 in dev, no routing in a build. */
   readonly VITE_ROUTING_URL?: string
   /** '1' exposes `window.__map` for the render smoke gate. */
   readonly VITE_QA_ORACLE?: string
