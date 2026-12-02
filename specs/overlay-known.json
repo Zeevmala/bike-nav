@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Known OSM-vs-Valhalla disagreements for the overlay ↔ router consistency gate (npm run verify:overlay): overlay features whose drawn class the router ranks lower, by OSM way id, with the reason. Listed ways report XFAIL and do not count toward the 2% limit; the gate prints listed ways that agree again (stale). Written against the pinned extract (pipeline/osm-extract.env).",
+  "knownMismatches": []
+}

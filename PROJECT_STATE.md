@@ -109,6 +109,130 @@ quality and explainability. See [`VISION.md`](VISION.md) and
 - Gap: painted lanes (`cycleway=lane` on roads) are not in the OpenMapTiles schema, so the
   basemap shows only dedicated paths; showing lanes needs a custom Planetiler profile.
 
+## Bike overlay build (factory tick 2026-11-26)
+
+- `npm run build:overlay` (`pipeline/build_overlay.sh`): Planetiler 0.8.3 `verify` on the
+  generated schema's 20 examples, then `generate-custom` on the shared pinned extract and
+  launch bbox → `public/bike-overlay.pmtiles`; provenance + km per class × side in
+  `pipeline/BUILD_INFO.overlay`. Extract fetch/pins factored into `pipeline/lib.sh`, now
+  sourced by both Planetiler builds (`routing/build.sh` keeps its own copy for now).
+- First time Planetiler parsed `pipeline/bike-overlay.yml`: run locally with the 0.8.3 jar
+  (ghcr is blocked in the agent sandbox, GitHub releases are not): **20/20 examples PASS**.
+  Finding: 0.8.3's `verify` exits 0 even when examples FAIL (checked with a broken copy),
+  so the script fails on the summary line instead of the exit code.
+- km are measured from the z14 tiles with each tile's geometry clipped to the tile square
+  (`src/lib/tileLength.ts`), since Planetiler repeats each line in every tile's buffer.
+  Local end-to-end on a synthetic 4-way PBF (cycleway across tile edges, right lane, both
+  lanes, a sharrow): dedicated 1.1 km, lane right 0.9 / both 0.5 km, sharrow absent — all
+  within 0.05 km of the ways' true lengths.
+- Live build (CI run 45730369493, 2026-11-26 00:43 UTC, extract 261118 md5 fff2d426…,
+  Planetiler 0.8.3 image): schema examples 20/20 PASS in the image too; build 31 s;
+  **0.15 MB** (149,965 bytes), 1,762 `bike` features in 48 z14 tiles. km over the launch bbox:
+
+  | class | both | left | right | total |
+  |---|---|---|---|---|
+  | dedicated | 307.1 | 0.3 | 0.8 | **308.2** |
+  | lane | 0.6 | 1.0 | 0.3 | **1.8** |
+  | all | | | | **310.0** |
+
+  Sanity: dedicated is the same order as the 2026-11-19 audit's ~206 km, which covered
+  TA-Yafo only; the bbox also takes in Ramat Gan, Givatayim, Bnei Brak and the Yarkon park
+  paths, and the overlay counts footway/path + `bicycle=designated`. Lane km > 0, but only
+  1.8 km: painted on-road lanes are rare in OSM here (Tel Aviv builds sidewalk/median tracks).
+  The consistency-gate item will say whether that is OSM reality or a missed tagging pattern.
+
+## Bike overlay on screen (factory tick 2026-11-26, 12:34 UTC)
+
+- `src/lib/basemap.ts`: second `pmtiles://` source `bike-overlay` + `bike-halo`/`bike` line
+  layers (INFRA_COLOR per class, zoom-ramped widths, `line-offset` by side: right = positive
+  along the way direction, `both` centred, ~1 px at z12 → 8 px at z18). They take the slot
+  of the basemap's `cycleway-halo`/`cycleway`, which are dropped when the overlay is present
+  (above roads and casings, below labels; the route line is added on top at runtime).
+- `MapView` reads the overlay's PMTiles header before creating the map; a missing or
+  unreadable file falls back to the basemap's own cycleway layers (dev-only warning). The
+  browser's own 404 line for the probe still appears in the console in that case.
+- `qa:smoke` now also requires overlay features, a visible © OpenStreetMap attribution, and
+  hit-tests across a one-sided painted lane at z17.5 (positive offset = right of direction).
+- Live CI run 45821678937: basemap 10,071 + overlay 1,457 rendered features; the picked lane
+  (left lane on שדרות יהודית, 34.79102,32.06993) was hit only on its left, 6–22.5 px from the
+  centreline. 22.5 px is wider than one 3.5 px line at ~6.5 px offset, so a second same-side
+  lane feature is probably nearby; the side check holds either way. Screenshots are in the
+  `qa-smoke` artifact (smoke.png, lane.png); the agent sandbox cannot download artifacts, so
+  the lane screenshot has not been looked at yet.
+
+## Overlay ↔ router consistency gate (factory tick 2026-11-27, 00:34 UTC)
+
+- `npm run verify:overlay` (src/lib/overlayCheck.ts + scripts/overlay/verify-overlay.ts) runs in
+  Routing CI after the golden gate, on an overlay built from routing/data's extract. Seeded
+  sample of 400 dedicated + all 19 lane features (of 1,353 ≥ 15 m), map-matched under bicycle
+  costing; only the way's own matched edges are compared; mismatched ways get their OSM tags
+  from the extract via osmium.
+- **Live result (run 45918474643): FAIL, agreement 69.5% of 98.6 km sampled** (limit: ≤ 2%
+  mismatch). Lane: 19/19, 100%. Dedicated: 68.9%; 30.1 km drawn `dedicated` that the router
+  ranks lower, 182 ways, none unmatched.
+- Root cause is one wrong assumption in `bikeTags.ts` (flagged as hand-derived in item 1):
+  `highway=path|footway + bicycle=designated` does **not** become Valhalla `use=cycleway`. In the
+  pinned Valhalla it is `use=path` with
+  - `cycle_lane=dedicated` → our `lane`: 20.1 km (mostly `segregated=yes`), and
+  - `cycle_lane=shared` → our `quiet`: 9.0 km (`segregated=no` or untagged);
+  - small rest: footway sidewalks without cycle_lane (0.8 km), a residential road (0.2 km).
+  Top tag patterns: `highway=path bicycle=designated foot=designated segregated=yes` 19.1 km,
+  `… (no segregated)` 4.5 km, `… segregated=no` 3.4 km. These are Tel Aviv's sidewalk and
+  park bike paths, so this is a classification decision, not noise; XFAILing 182 ways would
+  hide it. Full list in the `overlay-consistency-report` artifact.
+- Routing CI on PR 5 stays red until the classification is fixed (queued as the next items).
+
+## Shared-path class, router side (factory tick 2026-11-27, 12:34 UTC)
+
+`classifyEdge` now reads Valhalla's `cycle_lane` on car-free uses (path, footway, sidewalk,
+pedestrian, bridleway) as the split with pedestrians: `dedicated`/`separated` → our
+`dedicated`, `shared` → new class `shared_path` (שביל משותף להולכי רגל, ranked between
+`lane` and `quiet`). Costing untouched. Live Routing CI run 46000174448 (extract 261118):
+
+| Metric (12 bicycle golden cases) | Before | After |
+|---|---|---|
+| Default costing dedicated share | 44.7% | 57.4% |
+| comfort-v0 dedicated share | 46.2% | 60.0% |
+| comfort-v0 bike infra (dedicated + lane) | 60.0% | 60.0% |
+| comfort-v0 distance | 50.18 km | 50.18 km |
+| Golden gate | 13/13 (2 XFAIL) | 13/13 (2 XFAIL), profile ACCEPT |
+| Overlay gate, `dedicated` agreement | 69.5% | 89.6% (10.04 km mismatch, 400 sampled) |
+
+Finding: the 13.8 pp the explanation used to call "painted lane" on comfort-v0 routes was
+segregated designated paths (`use=path`, `cycle_lane=dedicated`), not paint; bike-infra share
+is unchanged because those km only moved from `lane` to `dedicated`. Shared paths now show
+separately (0.6–7.5% per route). Remaining overlay mismatch is almost all
+`highway=path|footway + bicycle=designated` drawn `dedicated` where Valhalla says
+`cycle_lane=shared` (9.2 km) — the overlay-side item fixes that; Routing CI stays red until then.
+
+## Shared-path class, overlay side (factory tick 2026-11-28, 00:34 UTC)
+
+The overlay now classifies designated paths the way the pinned Valhalla 3.9.3 graph Lua does
+(`lua/graph.lua`): `foot=no`-like → use=cycleway, cycle_lane=separated (dedicated);
+`highway=path|footway + bicycle=designated` → segregated=yes → dedicated, else → new overlay
+class `shared_path` (purple, width between lane and dedicated); `footway=sidewalk|crossing`
+and bridleways draw nothing (Valhalla gives them their own use without a path cycle_lane).
+Expected effect on the gate: the 9.2 km of `cycle_lane=shared` paths move from drawn
+`dedicated` to drawn `shared_path` (agreement), and 0.8 km of designated sidewalks stop being
+drawn. Live Routing CI run 46088961312 (extract 261118): Planetiler schema examples 25/25
+PASS; golden gate 13/13 (2 XFAIL), comfort-v0 ACCEPT, numbers unchanged; **overlay gate
+PASS, 99.98% agreement of 144.5 km sampled** (was 89.6%, red):
+
+| Class | Features sampled | km | Agreement |
+|---|---|---|---|
+| dedicated | 400 | 106.7 | 100.0% |
+| lane | 19 (all) | 1.8 | 100.0% |
+| shared_path | 290 (all) | 36.0 | 99.9% |
+
+Only leftover: way 1230288700 (22 m shared_path, segregated=no) snaps to a turn channel, not
+its own way, 0.02 km; well under the 2% limit, so no XFAIL entry. Routing CI on PR 5 is green.
+
+Finding (not acted on, router side): Valhalla also sets cycle_lane=shared on any path or
+footway where bikes are merely allowed (path default, `bicycle=yes`), so `classifyEdge`
+credits those as `shared_path` too. The overlay draws only designated ones, which keeps the
+gate one-sided-safe, but the route explanation may over-credit plain footways; worth a look
+when the LTS model lands.
+
 ## Iteration loop
 
 Human / sprint cadence:
