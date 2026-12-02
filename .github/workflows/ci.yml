@@ -22,7 +22,7 @@ jobs:
           path: |
             pipeline/.cache/*.osm.pbf
             pipeline/.cache/sources
-          key: basemap-inputs-${{ hashFiles('pipeline/build_tiles.sh', 'pipeline/osm-extract.env') }}
+          key: basemap-inputs-${{ hashFiles('pipeline/build_tiles.sh', 'pipeline/lib.sh', 'pipeline/osm-extract.env') }}
           # The extract is re-verified against the pinned md5 by build_tiles.sh anyway.
           restore-keys: basemap-inputs-
       - name: Build basemap (Planetiler → public/basemap.pmtiles)
@@ -35,16 +35,28 @@ jobs:
             cat pipeline/BUILD_INFO
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build bike overlay (Planetiler custom schema → public/bike-overlay.pmtiles)
+        run: npm run build:overlay
+      - name: Record bike overlay build
+        run: |
+          {
+            echo '### Bike overlay build'
+            echo '```'
+            cat pipeline/BUILD_INFO.overlay
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Chromium for the render smoke gate
         run: npx playwright-core install --with-deps chromium
-      - name: Render smoke gate (own basemap)
+      - name: Render smoke gate (own basemap + bike overlay)
         run: npm run qa:smoke
       - name: Upload smoke screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qa-smoke
-          path: scripts/qa/out/smoke.png
+          path: |
+            scripts/qa/out/smoke.png
+            scripts/qa/out/lane.png
           if-no-files-found: ignore
       - name: Upload basemap BUILD_INFO
         if: always()
@@ -52,4 +64,11 @@ jobs:
         with:
           name: basemap-build-info
           path: pipeline/BUILD_INFO
+          if-no-files-found: ignore
+      - name: Upload bike overlay BUILD_INFO
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bike-overlay-build-info
+          path: pipeline/BUILD_INFO.overlay
           if-no-files-found: ignore

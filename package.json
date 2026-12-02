@@ -13,7 +13,10 @@
     "preview": "vite preview",
     "qa:smoke": "node scripts/qa/smoke.mjs",
     "build:tiles": "bash pipeline/build_tiles.sh",
-    "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts"
+    "build:overlay": "bash pipeline/build_overlay.sh",
+    "gen:overlay-schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/gen-schema.ts",
+    "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts",
+    "verify:overlay": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/verify-overlay.ts"
   },
   "dependencies": {
     "maplibre-gl": "^5.24.1",
@@ -24,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@mapbox/vector-tile": "^2.0.5",
     "@maplibre/maplibre-gl-style-spec": "^24.10.0",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^22.20.5",
@@ -34,6 +38,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
+    "pbf": "^4.0.2",
     "playwright-core": "^1.63.0",
     "smp-noto-glyphs": "2.0.0",
     "typescript": "~5.9.3",

@@ -7,6 +7,7 @@ import {
   explain,
   fetchExplanation,
   formatSurfaceClimb,
+  INFRA_CLASSES,
   shareBy,
   summarizeClimb,
   type ExplainEdge,
@@ -56,6 +57,17 @@ describe('classifyEdge', () => {
     ['residential street', { use: 'road', road_class: 'residential', cycle_lane: 'none' }, 'quiet'],
     ['living street', { use: 'living_street', road_class: 'residential' }, 'quiet'],
     ['park footway', { use: 'footway', road_class: 'service_other' }, 'quiet'],
+    ['designated path with a segregated bike part (cycle_lane dedicated)', { use: 'path', road_class: 'service_other', cycle_lane: 'dedicated' }, 'dedicated'],
+    ['designated path, separated', { use: 'path', cycle_lane: 'separated' }, 'dedicated'],
+    ['designated footway, segregated', { use: 'footway', cycle_lane: 'dedicated' }, 'dedicated'],
+    ['sidewalk with a segregated bike part', { use: 'sidewalk', cycle_lane: 'dedicated' }, 'dedicated'],
+    ['designated path shared with pedestrians', { use: 'path', road_class: 'service_other', cycle_lane: 'shared' }, 'shared_path'],
+    ['shared footway', { use: 'footway', cycle_lane: 'shared' }, 'shared_path'],
+    ['shared sidewalk', { use: 'sidewalk', cycle_lane: 'shared' }, 'shared_path'],
+    ['shared pedestrian street', { use: 'pedestrian', cycle_lane: 'shared' }, 'shared_path'],
+    ['shared bridleway', { use: 'bridleway', cycle_lane: 'shared' }, 'shared_path'],
+    ['path without bike designation stays quiet', { use: 'path', cycle_lane: 'none' }, 'quiet'],
+    ['track with cycle_lane shared is not a shared path', { use: 'track', cycle_lane: 'shared' }, 'quiet'],
     ['tertiary road', { use: 'road', road_class: 'tertiary', cycle_lane: 'none' }, 'busy'],
     ['no attributes', {}, 'unknown'],
   ]
@@ -75,7 +87,7 @@ describe('classifySurface', () => {
 
 describe('shareBy', () => {
   it('sums to 100% (exact within 0.5, rounded exactly) on the Rothschild fixture', () => {
-    const rows = shareBy(EDGES, classifyEdge, ['dedicated', 'lane', 'quiet', 'busy', 'unknown'])
+    const rows = shareBy(EDGES, classifyEdge, INFRA_CLASSES)
     expect(rows.map((r) => r.key)).toEqual(['dedicated', 'quiet', 'busy'])
     expect(Math.abs(rows.reduce((s, r) => s + r.pct, 0) - 100)).toBeLessThanOrEqual(0.5)
     expect(rows.reduce((s, r) => s + r.pctRounded, 0)).toBe(100)
@@ -88,7 +100,7 @@ describe('shareBy', () => {
       { road_class: 'residential', length: 1 },
       { road_class: 'primary', length: 1 },
     ]
-    const rows = shareBy(thirds, classifyEdge, ['dedicated', 'lane', 'quiet', 'busy', 'unknown'])
+    const rows = shareBy(thirds, classifyEdge, INFRA_CLASSES)
     expect(rows.map((r) => r.pctRounded).sort()).toEqual([33, 33, 34])
   })
 
@@ -98,7 +110,7 @@ describe('shareBy', () => {
     const kinds: ExplainEdge[] = [{ use: 'cycleway' }, { cycle_lane: 'dedicated' }, { road_class: 'residential' }, { road_class: 'primary' }, {}]
     for (let i = 0; i < 200; i++) {
       const edges = Array.from({ length: 1 + Math.floor(rnd() * 30) }, () => ({ ...kinds[Math.floor(rnd() * kinds.length)], length: rnd() * 2 }))
-      const rows = shareBy(edges, classifyEdge, ['dedicated', 'lane', 'quiet', 'busy', 'unknown'])
+      const rows = shareBy(edges, classifyEdge, INFRA_CLASSES)
       expect(Math.abs(rows.reduce((s, r) => s + r.pct, 0) - 100)).toBeLessThanOrEqual(0.5)
       expect(rows.reduce((s, r) => s + r.pctRounded, 0)).toBe(100)
     }

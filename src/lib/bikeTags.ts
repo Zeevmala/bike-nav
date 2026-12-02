@@ -4,8 +4,8 @@
  * One table, three consumers: the Planetiler overlay schema is generated from these rules
  * (scripts/overlay/gen-schema.ts), the overlay style colours them with `INFRA_COLOR`, and the
  * route explanation (`classifyEdge` in explain.ts) uses the same `InfraClass` vocabulary.
- * Design rule: **the map never draws a class the router does not count.** Overlay v0 draws
- * only `dedicated` and `lane`; sharrows (`shared_lane`), `share_busway`, `separate` (drawn by
+ * Design rule: **the map never draws a class the router does not count.** The overlay draws
+ * `dedicated`, `lane` and `shared_path`; sharrows (`shared_lane`), `share_busway`, `separate` (drawn by
  * its own way) and `no` emit nothing, because `classifyEdge` credits none of them.
  *
  * The rules are plain data (JSON-serialisable, no functions) so the schema generator can
@@ -23,8 +23,8 @@
 import { classifySurface, type InfraClass, type SurfaceClass } from './explain.ts'
 
 /** The classes the overlay draws (v0). Every other `InfraClass` is router-only. */
-export type OverlayClass = Extract<InfraClass, 'dedicated' | 'lane'>
-export const OVERLAY_CLASSES: readonly OverlayClass[] = ['dedicated', 'lane']
+export type OverlayClass = Extract<InfraClass, 'dedicated' | 'lane' | 'shared_path'>
+export const OVERLAY_CLASSES: readonly OverlayClass[] = ['dedicated', 'lane', 'shared_path']
 
 /** Side relative to the OSM way direction; `both` draws centred. */
 export type Side = 'both' | 'left' | 'right'
@@ -53,6 +53,10 @@ export interface BikeFeature {
 /** Bike access values that make a way unusable for the router (and so for the overlay). */
 const NO_BIKE = ['no', 'dismount', 'private', 'use_sidepath']
 const NO_ACCESS = ['no', 'private']
+/** `foot` values Valhalla 3.9.3 maps to pedestrian_forward=false (graph.lua `foot` table). */
+const FOOT_FALSE = ['no', 'agricultural', 'discouraged', 'forestry']
+/** `footway` values that give Valhalla its own use (sidewalk, crossing), not use=footway. */
+const NOT_A_PATH_FOOTWAY = ['sidewalk', 'crossing']
 
 /** Roads that can carry an on-street lane or track (motorways excluded: never ridden). */
 export const LANE_HIGHWAYS: readonly string[] = [
@@ -76,13 +80,37 @@ export const WAY_RULES: readonly BikeRule[] = [
     unless: { bicycle: NO_BIKE, access: NO_ACCESS },
     surfaceKeys: ['surface'],
   },
+  // Designated paths mirror the pinned Valhalla 3.9.3 graph Lua (lua/graph.lua, `use` and
+  // the "special use cases for cycle lanes when on a cycleway, footway, or path" block):
+  //   - foot=no-like (pedestrian_forward false) + bike access, no cars → use=cycleway,
+  //     cycle_lane=separated → dedicated. Checked before the footway=sidewalk use, so it
+  //     covers sidewalks and bridleways too.
+  //   - footway=sidewalk → use=sidewalk, footway=crossing → use=pedestrian_crossing,
+  //     bridleway → use=bridleway: none get the path cycle_lane, so nothing is drawn.
+  //   - path / footway: segregated=yes → cycle_lane=dedicated → dedicated; segregated=no or
+  //     untagged → cycle_lane=shared → shared_path.
   {
-    // Valhalla turns path/footway/bridleway + bicycle=designated into use=cycleway.
-    id: 'designated-path',
+    id: 'designated-no-foot',
     class: 'dedicated',
     side: 'both',
-    when: { highway: ['path', 'footway', 'bridleway'], bicycle: ['designated'] },
+    when: { highway: ['path', 'footway', 'bridleway'], bicycle: ['designated'], foot: FOOT_FALSE },
     unless: { access: NO_ACCESS },
+    surfaceKeys: ['surface'],
+  },
+  {
+    id: 'designated-path-segregated',
+    class: 'dedicated',
+    side: 'both',
+    when: { highway: ['path', 'footway'], bicycle: ['designated'], segregated: ['yes'] },
+    unless: { access: NO_ACCESS, footway: NOT_A_PATH_FOOTWAY },
+    surfaceKeys: ['surface'],
+  },
+  {
+    id: 'designated-path-shared',
+    class: 'shared_path',
+    side: 'both',
+    when: { highway: ['path', 'footway'], bicycle: ['designated'] },
+    unless: { access: NO_ACCESS, footway: NOT_A_PATH_FOOTWAY },
     surfaceKeys: ['surface'],
   },
 ]
