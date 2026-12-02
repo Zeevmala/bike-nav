@@ -11,6 +11,8 @@ import type {
   LayerSpecification,
   StyleSpecification,
 } from 'maplibre-gl'
+import { INFRA_COLOR } from './explain.ts'
+import { OVERLAY_LAYER, OVERLAY_MIN_ZOOM } from './overlaySchema.ts'
 
 /** OpenFreeMap "liberty": keyless prototype style, kept only behind `VITE_BASEMAP=openfreemap`. */
 export const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -21,9 +23,14 @@ export const BASEMAP_FONT = 'Noto Sans Regular'
 /** Source id of the PMTiles basemap inside the style. */
 export const BASEMAP_SOURCE = 'basemap'
 
-export const BASEMAP_ATTRIBUTION =
-  '<a href="https://openmaptiles.org/" target="_blank">© OpenMapTiles</a> ' +
+/** Source id of the bike overlay PMTiles (`pipeline/build_overlay.sh`) inside the style. */
+export const OVERLAY_SOURCE = 'bike-overlay'
+
+export const OSM_ATTRIBUTION =
   '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>'
+
+export const BASEMAP_ATTRIBUTION =
+  '<a href="https://openmaptiles.org/" target="_blank">© OpenMapTiles</a> ' + OSM_ATTRIBUTION
 
 export type Basemap =
   | { kind: 'pmtiles'; url: string }
@@ -36,6 +43,8 @@ export interface BasemapEnv {
   VITE_BASEMAP_URL?: string
   /** Full style URL override (QA uses it to prove the smoke gate fails on a broken style). */
   VITE_BASEMAP_STYLE?: string
+  /** Where `bike-overlay.pmtiles` is served (default `<base>bike-overlay.pmtiles`); 'off' disables it. */
+  VITE_BIKE_OVERLAY_URL?: string
 }
 
 /** Pick the basemap from build-time env. `base` is Vite's BASE_URL (ends with `/`). */
@@ -45,6 +54,16 @@ export function resolveBasemap(env: BasemapEnv, base = '/'): Basemap {
   if (mode === 'openfreemap') return { kind: 'style', url: OPENFREEMAP_STYLE, reason: 'openfreemap' }
   if (mode !== 'own') throw new Error(`VITE_BASEMAP must be 'own' or 'openfreemap', got '${mode}'`)
   return { kind: 'pmtiles', url: env.VITE_BASEMAP_URL || `${base}basemap.pmtiles` }
+}
+
+/**
+ * The bike overlay URL to probe, or null when it is switched off. Only drawn over our own
+ * basemap: a foreign style (override / OpenFreeMap) has its own layer ids to replace.
+ */
+export function resolveOverlay(env: BasemapEnv, base = '/'): string | null {
+  if (resolveBasemap(env, base).kind !== 'pmtiles') return null
+  if (env.VITE_BIKE_OVERLAY_URL === 'off') return null
+  return env.VITE_BIKE_OVERLAY_URL || `${base}bike-overlay.pmtiles`
 }
 
 /** Glyph URL template for the self-hosted Noto glyphs. `origin` + `base` make it absolute. */
@@ -294,19 +313,106 @@ function layers(): LayerSpecification[] {
   ] as LayerSpecification[]
 }
 
-/** The bike-first style over our PMTiles. `pmtilesUrl` must be absolute (http… or /…). */
-export function buildBasemapStyle(opts: { pmtilesUrl: string; glyphs: string }): StyleSpecification {
+/** The basemap's own bike layers; the overlay replaces them (one source of truth on screen). */
+export const BASEMAP_BIKE_LAYERS: readonly string[] = ['cycleway-halo', 'cycleway']
+
+/** +1 right of the OSM way direction, −1 left, 0 for `both` (drawn centred). */
+const SIDE_SIGN: ExpressionSpecification = ['match', ['get', 'side'], 'right', 1, 'left', -1, 0]
+
+/**
+ * Per-class value: dedicated is the wider, stronger line; a painted lane is thinner; a path
+ * shared with pedestrians sits between them (car-free, but slower than a dedicated path).
+ */
+const byClass = (dedicated: number, lane: number, sharedPath: number): ExpressionSpecification =>
+  ['match', ['get', 'class'], 'dedicated', dedicated, 'shared_path', sharedPath, lane]
+
+/** Zoom ramp whose stop values are data expressions (zoom must stay the outer input). */
+const dataRamp = (...stops: (number | ExpressionSpecification)[]): ExpressionSpecification =>
+  ['interpolate', ['exponential', 1.5], ['zoom'], ...stops] as unknown as ExpressionSpecification
+
+/**
+ * Overlay offset: one-sided infrastructure sits at the kerb, about half a street width from
+ * the centreline (street width ramps 0.5 → 15 px over z12 → z18). Positive line-offset is to
+ * the right of the line direction, which Planetiler keeps as the OSM way direction.
+ */
+export const OVERLAY_OFFSET: ExpressionSpecification = dataRamp(
+  12, ['*', SIDE_SIGN, 1],
+  18, ['*', SIDE_SIGN, 8],
+)
+
+export const OVERLAY_COLOR: ExpressionSpecification = [
+  'match',
+  ['get', 'class'],
+  'dedicated', INFRA_COLOR.dedicated,
+  'lane', INFRA_COLOR.lane,
+  'shared_path', INFRA_COLOR.shared_path,
+  INFRA_COLOR.unknown,
+]
+
+/** Halo + line for the `bike` layer of the overlay tileset. */
+export function overlayLayers(): LayerSpecification[] {
+  const common = {
+    type: 'line' as const,
+    source: OVERLAY_SOURCE,
+    'source-layer': OVERLAY_LAYER,
+    minzoom: OVERLAY_MIN_ZOOM,
+    layout: { 'line-join': 'round' as const, 'line-cap': 'round' as const },
+  }
+  return [
+    {
+      ...common,
+      id: 'bike-halo',
+      paint: {
+        'line-color': PALETTE.cyclewayHalo,
+        'line-width': dataRamp(12, byClass(2.5, 2, 2.25), 18, byClass(9, 6.5, 7.5)),
+        'line-offset': OVERLAY_OFFSET,
+      },
+    },
+    {
+      ...common,
+      id: 'bike',
+      paint: {
+        'line-color': OVERLAY_COLOR,
+        'line-width': dataRamp(12, byClass(1.25, 1, 1.1), 18, byClass(5, 3.5, 4.25)),
+        'line-offset': OVERLAY_OFFSET,
+      },
+    },
+  ]
+}
+
+/**
+ * The bike-first style over our PMTiles. URLs must be absolute (http… or /…). With
+ * `overlayUrl`, the bike overlay source is added and its layers take the place of the
+ * basemap's own cycleway layers: above every road and its casing, below the labels, and
+ * below the route line (added at runtime on top). Without it the basemap draws its own.
+ */
+export function buildBasemapStyle(opts: {
+  pmtilesUrl: string
+  glyphs: string
+  overlayUrl?: string | null
+}): StyleSpecification {
+  const sources: StyleSpecification['sources'] = {
+    [BASEMAP_SOURCE]: {
+      type: 'vector',
+      url: `pmtiles://${opts.pmtilesUrl}`,
+      attribution: BASEMAP_ATTRIBUTION,
+    },
+  }
+  let styleLayers = layers()
+  if (opts.overlayUrl) {
+    sources[OVERLAY_SOURCE] = { type: 'vector', url: `pmtiles://${opts.overlayUrl}`, attribution: OSM_ATTRIBUTION }
+    const at = styleLayers.findIndex((l) => l.id === BASEMAP_BIKE_LAYERS[0])
+    styleLayers = [
+      ...styleLayers.slice(0, at).filter((l) => !BASEMAP_BIKE_LAYERS.includes(l.id)),
+      ...overlayLayers(),
+      ...styleLayers.slice(at).filter((l) => !BASEMAP_BIKE_LAYERS.includes(l.id)),
+    ]
+  }
   return {
     version: 8,
     name: 'bike-nav basemap v0',
     glyphs: opts.glyphs,
-    sources: {
-      [BASEMAP_SOURCE]: {
-        type: 'vector',
-        url: `pmtiles://${opts.pmtilesUrl}`,
-        attribution: BASEMAP_ATTRIBUTION,
-      },
-    },
-    layers: layers(),
+    sources,
+    layers: styleLayers,
   }
 }

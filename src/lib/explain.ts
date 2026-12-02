@@ -11,19 +11,24 @@
  *   cycle_lane "none" | "shared" (sharrows) | "dedicated" (painted lane) | "separated" (cycle track)
  *   road_class "motorway" … "tertiary", "unclassified", "residential", "service_other"
  *   surface    "paved_smooth" | "paved" | "paved_rough" | "compacted" | "dirt" | "gravel" | "path" | "impassable"
- * Note the naming clash: Valhalla's cycle_lane "dedicated" is a PAINTED lane; our class
- * "dedicated" means physically away from cars (a cycleway or a separated track).
+ * Note the naming clash: on a road, Valhalla's cycle_lane "dedicated" is a PAINTED lane; our
+ * class "dedicated" means physically away from cars (a cycleway or a separated track).
+ * On a car-free path (`highway=path|footway` + `bicycle=designated` → use "path"/"footway"),
+ * Valhalla's cycle_lane instead says how the path is split with pedestrians: "dedicated" /
+ * "separated" = a segregated bike part (our `dedicated`), "shared" = one surface shared with
+ * people walking (our `shared_path`). Observed live by the overlay consistency gate 2026-11-27.
  */
 import { decodePolyline } from './routing.ts'
 
-export type InfraClass = 'dedicated' | 'lane' | 'quiet' | 'busy' | 'unknown'
+export type InfraClass = 'dedicated' | 'lane' | 'shared_path' | 'quiet' | 'busy' | 'unknown'
 
 /** Display order, safest first. */
-export const INFRA_CLASSES: readonly InfraClass[] = ['dedicated', 'lane', 'quiet', 'busy', 'unknown']
+export const INFRA_CLASSES: readonly InfraClass[] = ['dedicated', 'lane', 'shared_path', 'quiet', 'busy', 'unknown']
 
 export const INFRA_LABEL_HE: Record<InfraClass, string> = {
   dedicated: 'שביל אופניים',
   lane: 'נתיב צבוע',
+  shared_path: 'שביל משותף להולכי רגל',
   quiet: 'רחוב שקט',
   busy: 'כביש סואן',
   unknown: 'לא ידוע',
@@ -32,6 +37,7 @@ export const INFRA_LABEL_HE: Record<InfraClass, string> = {
 export const INFRA_COLOR: Record<InfraClass, string> = {
   dedicated: '#1a7f37',
   lane: '#0a9396',
+  shared_path: '#8250df',
   quiet: '#0969da',
   busy: '#d1242f',
   unknown: '#8c959f',
@@ -81,6 +87,8 @@ export function buildHeightRequest(encodedPolyline: string) {
   return { encoded_polyline: encodedPolyline, range: true, resample_distance: 30 }
 }
 
+/** Car-free uses on which Valhalla's cycle_lane describes the split with pedestrians. */
+const SHARED_WITH_FOOT_USES = new Set(['path', 'footway', 'sidewalk', 'pedestrian', 'bridleway'])
 const OFF_ROAD_USES = new Set(['footway', 'path', 'pedestrian', 'sidewalk', 'track', 'steps', 'bridleway', 'pedestrian_crossing'])
 const QUIET_USES = new Set(['living_street', 'service_road', 'driveway', 'alley', 'parking_aisle'])
 const BUSY_ROAD_CLASSES = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary'])
@@ -93,6 +101,11 @@ const QUIET_ROAD_CLASSES = new Set(['unclassified', 'residential', 'service_othe
  */
 export function classifyEdge(e: ExplainEdge): InfraClass {
   if (e.use === 'cycleway' || e.use === 'mountain_bike' || e.cycle_lane === 'separated') return 'dedicated'
+  // Designated car-free path: segregated bike part vs one surface shared with pedestrians.
+  if (e.use && SHARED_WITH_FOOT_USES.has(e.use)) {
+    if (e.cycle_lane === 'dedicated') return 'dedicated'
+    if (e.cycle_lane === 'shared') return 'shared_path'
+  }
   if (e.cycle_lane === 'dedicated') return 'lane'
   // Car-free but shared with pedestrians (footways, park paths): low traffic stress.
   if (e.use && (OFF_ROAD_USES.has(e.use) || QUIET_USES.has(e.use))) return 'quiet'
