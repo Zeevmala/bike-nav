@@ -1,0 +1,25 @@
+name: Judge guard
+
+# Fails a PR that weakens what judges the factory's work (tests, gates, golden set, route
+# baseline, verifier scripts, TS strictness, the guard itself) unless a commit in the PR
+# carries a `Judge-Change: <reason>` trailer. Autonomous ticks never write that trailer;
+# see PROMPT.md and src/lib/judgeGuard.ts.
+on:
+  pull_request:
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Judge guard (base…head)
+        run: >
+          node --experimental-strip-types --no-warnings=ExperimentalWarning
+          scripts/factory/judge-guard.ts
+          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}

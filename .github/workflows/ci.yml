@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Dispatched on main by factory-automerge.yml after a merge (GITHUB_TOKEN merges fire no push).
+  workflow_dispatch:
 
 jobs:
   verify:

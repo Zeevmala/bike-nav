@@ -8,16 +8,23 @@
 ## Loop contract
 
 ```
-TRIGGER : Routine "bike-nav factory tick" (every 6 h at :34 UTC, fresh session, PR-gated) |
-          manual `pwsh ./Invoke-RalphLoop.ps1` (ralph) | `/loop` tick (.claude/loop.md)
+TRIGGER : Routine "bike-nav factory tick" (every 12 h at 00:34 and 12:34 UTC, fresh session,
+          PR-gated) | manual `pwsh ./Invoke-RalphLoop.ps1` (ralph) | `/loop` tick (.claude/loop.md)
 SCOPE   : this repo only, branch loop/auto in a dedicated worktree — never the main checkout;
           src/**, routing/**, pipeline/**, scripts/**, docs/**, specs/**, index.html
-ACTION  : take the FIRST unchecked item below → implement exactly that item → verify
-VERIFY  : `npm run verify` exit 0 (eslint + vitest + tsc -b + vite build);
-          routing/costing touched → golden-route gate (once it exists) must pass
+SPEC    : the FIRST unchecked item below, its Accept criteria are the definition of done
+JUDGES  : fixed, never weakened by a tick (src/lib/judgeGuard.ts):
+          `npm run verify` exit 0 (eslint + vitest + tsc -b + vite build) ·
+          judge guard (`scripts/factory/judge-guard.ts`, also a PR check) ·
+          routing/costing/graph touched → `npm run verify:routes` in Routing CI, incl. the
+          ratchet vs specs/route-baseline.json · CI render smoke on the own basemap
+KEEP    : all judges green → commit + `[x]` · else reset, `BLOCKED:` after the same failure ×2
+MERGE   : never by the tick; factory-automerge.yml merges the PR when every check is green
+LOG     : one row per tick in specs/results.tsv (keep | fix | discard | blocked | empty)
 BUDGET  : ≤ 12 iterations/run · 1 item/tick · ≤ 3 sub-agents/tick
 STOP    : queue empty | blocked sentinel present | no-progress ×3 (HEAD + dirty-tree hash)
-REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJECT_STATE.md
+REPORT  : conventional commits + `[x]` flips here; sprint-level summary → PROJECT_STATE.md;
+          "Queue low" proposals in the PR body when ≤ 1 item remains (PROMPT.md step 9)
 ```
 
 ## Queue
@@ -145,13 +152,54 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
 - [x] Shared-path class, router side: in `src/lib/explain.ts` add `InfraClass` `shared_path` (car-free, shared with pedestrians; Hebrew label `שביל משותף להולכי רגל`, own `INFRA_COLOR`), ranked between `lane` and `quiet`. `classifyEdge`: `use` ∈ {`path`, `footway`, `sidewalk`, `pedestrian`, `bridleway`} with `cycle_lane` `dedicated`/`separated` → `dedicated` (segregated bike part, no cars); with `cycle_lane` `shared` → `shared_path`. Update explain/profile tests and `infraRank` in `overlayCheck.ts` (shared_path ranks below dedicated and lane, above quiet). Run `npm run verify:routes` (costing untouched; dedicated share is expected to rise) and record old → new numbers in PROJECT_STATE.md. Accept: tests for each new `classifyEdge` branch; golden gate green; `npm run verify` green. *(Done 2026-11-27: `shared_path` InfraClass + path/footway/sidewalk/pedestrian/bridleway `cycle_lane` branches in `classifyEdge`, infraRank dedicated 3 > lane 2 > shared_path 1 > rest 0; 11 new classifyEdge cases, `npm run verify` green locally; golden gate runs in Routing CI on the PR (Geofabrik blocked in the tick sandbox), old → new numbers recorded in PROJECT_STATE.md from that run.)*
 - [x] Shared-path class, overlay side: read the pinned `VALHALLA_IMAGE`'s graph Lua for how `highway=path|footway + bicycle=designated` sets `cycle_lane` (`segregated`, `foot`, `footway=sidewalk`) and mirror it in `bikeTags.ts`: the `designated-path` rule splits into `dedicated` (Valhalla `cycle_lane=dedicated`) and `shared_path` (`shared`); `OVERLAY_CLASSES` gains `shared_path`; fixtures get the corrected Valhalla edges (`use=path`, `cycle_lane`); regenerate `pipeline/bike-overlay.yml`; style colour for the new class. Accept: `npm run verify:overlay` passes live (≤ 2% mismatch; leftovers XFAIL by way id with reasons); `npm run verify` green. *(Done 2026-11-28: read the pinned Valhalla 3.9.3 `lua/graph.lua` (use assignment + the cycleway/footway/path `cycle_lane` block) and mirrored it as three way rules in `bikeTags.ts`: `designated-no-foot` (foot=no/agricultural/discouraged/forestry → Valhalla use=cycleway, cycle_lane=separated → dedicated), `designated-path-segregated` (path/footway + segregated=yes → cycle_lane=dedicated → dedicated), `designated-path-shared` (otherwise → cycle_lane=shared → `shared_path`); footway=sidewalk/crossing and bridleway draw nothing (Valhalla gives them their own use, no path cycle_lane). `OVERLAY_CLASSES` gains `shared_path`; fixtures corrected (cycleways cycle_lane=dedicated, designated path/footway use=path/footway + cycle_lane) plus 5 new (segregated, segregated=no, foot=no, sidewalk, bridleway) = 25; `pipeline/bike-overlay.yml` regenerated; style colour/width for `shared_path` with tests. `npm run verify` green (239 tests). Live `verify:overlay` runs in Routing CI on the PR (Geofabrik/ghcr blocked in the tick sandbox); result goes to PROJECT_STATE.md from that run.)*
 
+### Traffic stress (LTS) v0 (queued 2026-11-26, for Ze'ev's review in the factory PR)
+
+Why: the cost-profile tick showed `use_roads` saturates at 0.15 (dedicated 44.7% → 46.2%);
+Valhalla's knobs do not see traffic stress by road class, lanes or speed. Busy roads still
+carry 37–46% of three golden routes. LTS (level of traffic stress 1–4, Mekuria/Furth
+2012) is the standard rider-centred measure and is what our explanation should say about
+"traffic exposure". Design rule, same as the overlay: **one LTS function**, fed from both
+the router's edges and OSM tags, so the map, the explanation and route choice agree.
+
+- [ ] LTS classifier: `src/lib/lts.ts` — `lts(edge: StressInput): 1 | 2 | 3 | 4` over a
+      normalised input (`roadClass`, `use`, `cycleLane`, `speedKph` (posted or inferred
+      default per class, flagged `inferred`), `lanes`, `oneway`) with two adapters:
+      `fromTraceEdge` (Valhalla `/trace_attributes` edge: `road_class`, `use`,
+      `cycle_lane`, `speed_limit`/`speed`, `lane_count`) and `fromOsmTags` (reusing the
+      `bikeTags.ts` side logic). Rules as data (like `bikeTags.ts`), documented against the
+      Mekuria/Furth tables with the Israeli defaults (50 km/h urban unless signed). Fixtures
+      `specs/lts-fixtures.json` (≥ 20: separated track = 1, residential 30 km/h = 1–2,
+      painted lane on a 4-lane 50 km/h road = 3, arterial without lane = 4, …), each with
+      both an OSM tag set and the Valhalla edge it becomes. Accept: both adapters give the
+      fixture's LTS on every fixture; unknown speed never yields LTS 1 on a road with
+      ≥ 3 lanes; `npm run verify` green.
+- [ ] LTS in the explanation: per-segment LTS on the route (colour ramp toggle next to the
+      infrastructure colours), breakdown bar "% of distance at LTS 1/2/3/4", and the
+      longest LTS ≥ 3 stretch named by street. `verify:routes` prints each case's LTS
+      breakdown and the set's distance-weighted LTS ≥ 3 share for the default costing and
+      the active profile (informational this item). Accept: breakdown sums to 100 ± 0.5;
+      Rothschild median path is LTS 1; live Routing CI prints the LTS ≥ 3 share; numbers
+      recorded in PROJECT_STATE.md.
+- [ ] LTS-aware route choice v0: request `alternates: 2` from `/route` and pick the
+      candidate with the lowest stress-weighted length `Σ len × w[lts]` (weights in
+      `profile.ts`, e.g. 1 / 1.1 / 1.6 / 3) under a ≤ 15% detour cap vs the shortest
+      candidate; the app and `verify:routes` use the same chooser (`src/lib/choose.ts`).
+      Add `lowStressPct` (LTS ≤ 2 share) to `RouteBaseline` and the ratchet (new field,
+      starts unrecorded). If the chooser trades distance past the ratchet's tolerance for
+      less stress, that is a product call: record BLOCKED with the numbers, do not loosen.
+      Accept: live gate passes; LTS ≥ 3 share falls vs comfort-v0 single-route with ≤ 10%
+      extra distance on the set; before/after table in PROJECT_STATE.md. If alternates
+      rarely differ, record that as the finding (it means LTS must enter edge cost, which
+      needs a Valhalla build-time change: write it up as a backlog item instead).
+
 ## Backlog (needs breakdown before queueing)
 
 - Hosting/deploy decision (static app host + Valhalla server; budget and region).
 - Hebrew/English search: self-hosted Photon vs Nominatim on the same extract.
-- Level-of-traffic-stress (LTS) model from OSM tags (lanes, maxspeed, highway class,
-  parking) feeding the cost function and the explanation. Once it exists, add an `lts`
-  attribute to the overlay's `bike` layer through the same `bikeTags.ts` table.
+- LTS follow-ups once the queued LTS v0 items land: an `lts` attribute on the overlay's
+  `bike` layer through the same table (and the consistency gate comparing it), parking and
+  bus-lane inputs, and LTS inside edge cost (Valhalla custom costing or a graph-build hook)
+  if alternates-based choice saturates the way `use_roads` did.
 - Turn-by-turn guidance + voice in Hebrew; off-route re-routing.
 - Benchmark harness vs Google Maps bike directions on the golden set (needs a decision on
   how to obtain Google routes within their terms).
