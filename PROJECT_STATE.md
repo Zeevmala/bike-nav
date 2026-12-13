@@ -1,5 +1,6 @@
 # PROJECT_STATE — `bike-nav`
 
+> 2026-12-13: the current state now lives in the daily "Road to production" issue (label `pm-report`), kept by the factory's project manager; this file keeps the sprint history.
 > PM tracker. Source of truth for sprint status and iteration loop.
 > Last updated: 2026-11-18.
 
