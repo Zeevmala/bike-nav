@@ -1,0 +1,29 @@
+{
+  "schema": "factory-drive/1",
+  "name": "no-route",
+  "description": "On desktop, when Valhalla finds no path (its error answer, from a fixture) the trip panel says no route was found and draws no breakdown.",
+  "kind": "regression",
+  "viewport": "desktop",
+  "seed": 3,
+  "clock": { "at": "2026-06-21T06:30:00Z", "mode": "fixed" },
+  "network": {
+    "fixtures": {
+      "https://basemap.fixture.test/style.json": "fixtures/basemap-style.json",
+      "https://valhalla.fixture.test/route*": "fixtures/valhalla-no-route.json"
+    }
+  },
+  "steps": [
+    { "wait": ".maplibregl-canvas" },
+    { "until": { "map.loaded": true }, "timeout": 30000 },
+    { "click": ".maplibregl-canvas" },
+    { "press": [".maplibregl-canvas", "ArrowDown"] },
+    { "until": { "map.center.1": { "lt": 32.085 } }, "note": "one keyboard pan step south" },
+    { "click": ".maplibregl-canvas" },
+    { "until": { "status": "error", "route": null, "destination": { "exists": true } } },
+    { "state": { "error": "routing: No path could be found for input (442)", "explainStatus": "idle" } },
+    { "expect": { "selector": "[data-testid=trip-summary]", "text": "^לא נמצא מסלול: routing: No path could be found for input \\(442\\)$" } },
+    { "expect": { "selector": "[data-testid=route-breakdown]", "count": 0 } },
+    { "expect": "role=button[name='נקה']" },
+    { "screenshot": "no-route" }
+  ]
+}
