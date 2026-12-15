@@ -101,4 +101,12 @@ elif [ -d dist ]; then
   done
 fi
 
+# The owner's scenarios: the app driven with a fixed seed, clock and position (factory evals/DRIVE.md).
+# They drive a build of their own, as .github/workflows/scenarios.yml makes it: the QA oracle on, and the
+# basemap style and Valhalla answered from .factory/scenarios/fixtures (no basemap.pmtiles, no router).
+if [ -d .factory/scenarios ] && VITE_QA_ORACLE=1 VITE_BASEMAP_STYLE=https://basemap.fixture.test/style.json \
+    VITE_ROUTING_URL=https://valhalla.fixture.test npx vite build --logLevel warn --outDir .factory-run/scenario-dist --emptyOutDir >/dev/null; then
+  node "$E/drive.mjs" --dir .factory-run/scenario-dist --base / --scenarios .factory/scenarios --repeat 2
+fi
+
 exit 0

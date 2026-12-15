@@ -1,0 +1,14 @@
+{
+  "version": 8,
+  "name": "factory fixture: background only",
+  "sources": {},
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f4f4f2"
+      }
+    }
+  ]
+}
