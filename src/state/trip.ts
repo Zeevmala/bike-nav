@@ -84,3 +84,40 @@ export const useTrip = create<TripState>()((set, get) => ({
     set({ origin: null, destination: null, ...NO_ROUTE })
   },
 }))
+
+// Scenario hook (the factory's evals/DRIVE.md): present only when its driver set
+// `window.__FACTORY__`. Small plain JSON; points are [lng, lat] (EPSG:4326). `map` is read from
+// MapView's QA oracle, which only a build made with VITE_QA_ORACLE=1 has.
+if (typeof window !== 'undefined' && (window as { __FACTORY__?: unknown }).__FACTORY__) {
+  const r = (p: readonly number[]) => p.map((v) => Math.round(v * 1e5) / 1e5)
+  ;(window as { __factory?: { state: () => unknown } }).__factory = {
+    state: () => {
+      const s = useTrip.getState()
+      const oracle = window.__map
+      const coords = s.route?.coordinates ?? []
+      return {
+        routing: ROUTING_AVAILABLE,
+        origin: s.origin && r(s.origin),
+        destination: s.destination && r(s.destination),
+        status: s.status,
+        error: s.error,
+        route: s.route && {
+          points: coords.length,
+          start: r(coords[0]),
+          end: r(coords[coords.length - 1]),
+          distanceKm: s.route.distanceKm,
+          durationS: s.route.durationS,
+        },
+        explainStatus: s.explainStatus,
+        explainError: s.explainError,
+        infra: s.explanation && Object.fromEntries(s.explanation.infra.map((x) => [x.key, x.pctRounded])),
+        segments: s.explanation?.segments.length ?? 0,
+        map: oracle ? {
+          loaded: oracle.loaded,
+          center: r(oracle.map.getCenter().toArray()),
+          zoom: Math.round(oracle.map.getZoom() * 100) / 100,
+        } : null,
+      }
+    },
+  }
+}

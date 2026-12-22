@@ -1,0 +1,26 @@
+{
+  "schema": "factory-drive/1",
+  "name": "autopilot",
+  "description": "Twenty seeded presses on the map's controls and the trip panel after a first tap, with a fixed position for the locate button; nothing may throw or log an error.",
+  "kind": "regression",
+  "viewport": "phone",
+  "seed": 4,
+  "clock": { "at": "2026-06-21T06:30:00Z", "mode": "fixed" },
+  "geolocation": { "latitude": 32.0726, "longitude": 34.7795 },
+  "network": {
+    "fixtures": {
+      "https://basemap.fixture.test/style.json": "fixtures/basemap-style.json",
+      "https://valhalla.fixture.test/route*": "fixtures/valhalla-route.json",
+      "https://valhalla.fixture.test/trace_attributes": "fixtures/valhalla-trace-attributes.json",
+      "https://valhalla.fixture.test/height": "fixtures/valhalla-height.json"
+    }
+  },
+  "steps": [
+    { "wait": ".maplibregl-canvas" },
+    { "until": { "map.loaded": true }, "timeout": 30000 },
+    { "click": ".maplibregl-canvas", "note": "a start point, so the trip panel's Clear is on screen" },
+    { "until": { "origin": { "exists": true } } },
+    { "autopilot": { "actions": 20, "settle": 250 } },
+    { "state": { "map.loaded": true, "error": null } }
+  ]
+}

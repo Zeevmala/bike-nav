@@ -1,0 +1,39 @@
+{
+  "trip": {
+    "status": 0,
+    "status_message": "Found route between points",
+    "units": "kilometers",
+    "language": "en-US",
+    "locations": [
+      {
+        "type": "break",
+        "lat": 32.0853,
+        "lon": 34.7818,
+        "original_index": 0
+      },
+      {
+        "type": "break",
+        "lat": 32.0859,
+        "lon": 34.79902,
+        "original_index": 1
+      }
+    ],
+    "legs": [
+      {
+        "summary": {
+          "length": 1.624,
+          "time": 372
+        },
+        "shape": "grie|@oe|iaAwBgkAcBsoAwBsoAwBwwA{@c|AoAs~AcBg_BwB{_BwBo`BoAs~AcBkbBoAsjA"
+      }
+    ],
+    "summary": {
+      "has_time_restrictions": false,
+      "has_toll": false,
+      "has_highway": false,
+      "has_ferry": false,
+      "length": 1.624,
+      "time": 372
+    }
+  }
+}
