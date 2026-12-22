@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  assumedLevels, buildingHeight, displayName, hash32, isOneway, LEVELS_EXTRA_M, parseCount, parseMetres, rand01,
-  RIDE_BIKE_KEYS, RIDE_LAYERS, roadBike, roadSurface, roadWidth, STOREY_M, wallStyle,
+  assumedLevels, buildingHeight, CANOPY_M, displayName, hash32, isOneway, isTunnel, LEVELS_EXTRA_M, parseCount, parseMetres, rand01,
+  RIDE_BIKE_KEYS, RIDE_LAYERS, RIDE_SCHEMA, roadBike, roadSurface, roadWidth, STOREY_M, wallStyle,
 } from './schema.ts'
 
 const yml = readFileSync(new URL('../../../pipeline/ride-scene.yml', import.meta.url), 'utf8')
@@ -60,6 +60,29 @@ describe('building height keeps its provenance', () => {
   })
 })
 
+describe('open structures and passages', () => {
+  it('draws a canopy with no mapped base as a slab at roof height, not a block from the ground', () => {
+    const roof = buildingHeight({ kind: 'roof' }, 7)
+    expect(roof.source).toBe('assumed')
+    expect(roof.top - roof.base).toBeCloseTo(CANOPY_M)
+    expect(roof.base).toBeGreaterThan(2.5)
+    const tall = buildingHeight({ kind: 'roof', height: '6' }, 7)
+    expect(tall).toEqual({ top: 6, base: 6 - CANOPY_M, source: 'height' })
+    expect(buildingHeight({ kind: 'carport', 'building:levels': '1' }, 7).base).toBeGreaterThan(2.5)
+  })
+  it('keeps a mapped base on a canopy and leaves ordinary buildings on the ground', () => {
+    expect(buildingHeight({ kind: 'roof', height: '6', min_height: '4' }, 7)).toEqual({ top: 6, base: 4, source: 'height' })
+    expect(buildingHeight({ kind: 'apartments', height: '6' }, 7).base).toBe(0)
+  })
+  it('skips ways below ground but draws a building passage, which is at street level', () => {
+    expect(isTunnel({ tunnel: 'yes' })).toBe(true)
+    expect(isTunnel({ tunnel: 'culvert' })).toBe(true)
+    expect(isTunnel({ tunnel: 'building_passage' })).toBe(false)
+    expect(isTunnel({ tunnel: 'no' })).toBe(false)
+    expect(isTunnel({})).toBe(false)
+  })
+})
+
 describe('roads', () => {
   it('takes a mapped width, then lanes, then the assumed table, and says which', () => {
     expect(roadWidth({ kind: 'tertiary', width: '9' })).toEqual({ width: 9, source: 'width' })
@@ -93,6 +116,9 @@ describe('roads', () => {
 })
 
 describe('the tile schema carries what the client reads', () => {
+  it('names the schema version the client expects', () => {
+    expect(yml).toContain(`schema_name: "${RIDE_SCHEMA}"`)
+  })
   it('exports every tag key the shared bike table reads on the road layer', () => {
     expect(RIDE_BIKE_KEYS.length).toBeGreaterThan(8)
     for (const k of RIDE_BIKE_KEYS) expect(yml, `pipeline/ride-scene.yml lacks key "${k}"`).toContain(`- key: "${k}"`)

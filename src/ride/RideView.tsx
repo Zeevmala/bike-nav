@@ -24,7 +24,8 @@ function surfaceLabel(hud: RideHud): { text: string; color: string } | null {
   if (s.bike) return { text: INFRA_LABEL_HE[s.bike], color: INFRA_COLOR[s.bike] }
   const surface = roadSurface(s.kind)
   if (surface === 'car') return { text: 'כביש ללא תשתית אופניים', color: '#8c959f' }
-  if (surface === 'cycle') return { text: 'שביל אופניים', color: INFRA_COLOR.dedicated }
+  // A cycleway the shared table rejects (bicycle=no, private) gets no infrastructure colour.
+  if (surface === 'cycle') return { text: 'שביל שאינו פתוח לרכיבה', color: '#8c959f' }
   return { text: 'שביל להולכי רגל', color: '#8c959f' }
 }
 

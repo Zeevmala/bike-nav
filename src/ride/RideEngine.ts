@@ -9,8 +9,9 @@ import { LAUNCH_REGION, type LngLat } from '../lib/region.ts'
 import { BIKE_LIMITS, PathSampler, stepBike, turnToward, wrapAngle, type BikeInput, type BikeState } from '../lib/ride/bike.ts'
 import { makeFrame, tileKey, tilesAround, type TileId } from '../lib/ride/frame.ts'
 import { GROUND } from '../lib/ride/palette.ts'
-import { HEIGHT_SOURCES, RIDE_ZOOM, type HeightSource } from '../lib/ride/schema.ts'
+import { HEIGHT_SOURCES, RIDE_SCHEMA, RIDE_ZOOM, type HeightSource } from '../lib/ride/schema.ts'
 import { INSTANCE_KINDS, INSTANCE_STRIDE, offsetLine, type MeshData, type TileScene } from '../lib/ride/tileScene.ts'
+import { TileLoads } from '../lib/ride/tileLoads.ts'
 import { RideWorld, type StreetFix } from '../lib/ride/world.ts'
 import { buildCockpit, CASTS_SHADOW, disposeModels, modelFor, type Cockpit } from './models.ts'
 import { glassTexture, plasterTexture, SpeedDisplay } from './textures.ts'
@@ -33,6 +34,8 @@ export interface RideOptions {
   onHud?: (hud: RideHud) => void
   /** Mini-map canvas, drawn north-up a few times a second. */
   minimap?: HTMLCanvasElement | null
+  /** Start without sun shadows and with half the rule-placed trees. Default: on touch devices. */
+  lite?: boolean
 }
 
 export type RidePhase = 'loading' | 'intro' | 'riding' | 'error'
@@ -45,7 +48,9 @@ export interface RideHud {
   place: string | null
   /** Tiles still to arrive. */
   pending: number
-  /** Buildings in the loaded tiles by where their height came from. */
+  /** Buildings drawn in the loaded tiles. */
+  buildings: number
+  /** The same buildings by where their height came from; the three add up to `buildings`. */
   heights: Record<HeightSource, number>
   treesMapped: number
   treesDecor: number
@@ -101,7 +106,9 @@ export class RideEngine {
   }
   private readonly textures: THREE.Texture[]
   private readonly worker: Worker
-  private readonly tiles = new Map<string, TileObjects | 'pending' | 'empty'>()
+  /** Drawn tiles by key; `loads` knows the ones on their way, empty or failed. */
+  private readonly tiles = new Map<string, TileObjects>()
+  private readonly loads = new TileLoads<TileId>()
   private readonly container: HTMLElement
   private readonly resizeObserver: ResizeObserver
   private readonly listeners: (() => void)[] = []
@@ -109,7 +116,6 @@ export class RideEngine {
   private routeMesh: THREE.Object3D | null = null
   private routePath: PathSampler | null = null
   private routeS = 0
-  private requestId = 0
   private raf = 0
   private last = 0
   private disposed = false
@@ -131,6 +137,8 @@ export class RideEngine {
   private frames = 0
   private slowFrames = 0
   private shadows = true
+  /** Share of the rule-placed trees that is drawn (1, 0.5 or 0.25); mapped trees always are. */
+  private decorShare = 1
   private archiveBounds: [number, number, number, number] | null = null
 
   constructor(container: HTMLElement, opts: RideOptions) {
@@ -163,6 +171,13 @@ export class RideEngine {
     this.sun.shadow.bias = -0.0006
     this.sun.shadow.normalBias = 0.05
     this.scene.add(this.sun, this.sun.target)
+    // Phones and tablets start without sun shadows and with half the rule-placed trees: no
+    // phone GPU has been measured yet (docs/designs/ride-3d.md), so they start light and the
+    // frame-time watchdog below only ever takes more away.
+    if (opts.lite ?? window.matchMedia?.('(pointer: coarse)').matches ?? false) {
+      this.setShadows(false)
+      this.decorShare = 0.5
+    }
 
     this.sky = new THREE.Mesh(
       new THREE.SphereGeometry(8000, 24, 12),
@@ -248,7 +263,7 @@ export class RideEngine {
   /** Data-source view: buildings tinted by where their height came from; rule-placed trees hidden. */
   setSourceView(on: boolean): void {
     this.sourceView = on
-    for (const t of this.tiles.values()) if (typeof t === 'object') this.applySourceView(t)
+    for (const t of this.tiles.values()) this.applySourceView(t)
   }
 
   /** Sun shadows on or off (they are also dropped automatically when frames run long). */
@@ -257,15 +272,22 @@ export class RideEngine {
     this.sun.castShadow = on
   }
 
+  /** Draw this share of the rule-placed trees (they are most of the scene's triangles). */
+  setDecorShare(share: number): void {
+    this.decorShare = Math.max(0, Math.min(1, share))
+    for (const t of this.tiles.values()) {
+      for (const d of t.decor) d.count = Math.ceil((d.userData.full as number) * this.decorShare)
+    }
+  }
+
   /** Current state for the HUD and for QA. */
   hud(): RideHud {
     const heights = Object.fromEntries(HEIGHT_SOURCES.map((s) => [s, 0])) as Record<HeightSource, number>
     let treesMapped = 0
     let treesDecor = 0
-    let pending = 0
+    let buildings = 0
     for (const t of this.tiles.values()) {
-      if (t === 'pending') pending++
-      if (typeof t !== 'object') continue
+      buildings += t.stats.buildings
       for (const s of HEIGHT_SOURCES) heights[s] += t.stats.heights[s]
       treesMapped += t.stats.treesMapped
       treesDecor += t.stats.treesDecor
@@ -277,7 +299,8 @@ export class RideEngine {
       speedKmh: Math.abs(this.bike.speed) * 3.6,
       street: this.phase === 'riding' || this.phase === 'intro' ? this.world.locate(this.bike.x, this.bike.z) : null,
       place: this.world.nearestPlace(this.bike.x, this.bike.z),
-      pending,
+      pending: this.loads.inFlight(),
+      buildings,
       heights,
       treesMapped,
       treesDecor,
@@ -292,14 +315,16 @@ export class RideEngine {
 
   /** QA only: renderer counters and what is loaded. */
   debug() {
-    const loaded = [...this.tiles.values()].filter((t) => typeof t === 'object').length
     const info = this.renderer.info
     return {
-      tilesLoaded: loaded,
-      tilesKnown: this.tiles.size,
+      tilesLoaded: this.tiles.size,
+      tilesKnown: this.loads.keys().length,
+      tilesFailed: this.loads.keys().filter((k) => this.loads.state(k) === 'failed').length,
       drawCalls: info.render.calls,
       triangles: info.render.triangles,
       shadows: this.shadows,
+      decorShare: this.decorShare,
+      pixelRatio: this.renderer.getPixelRatio(),
       bike: { ...this.bike },
       bounds: this.archiveBounds,
     }
@@ -325,8 +350,9 @@ export class RideEngine {
     this.worker.terminate()
     this.resizeObserver.disconnect()
     for (const off of this.listeners) off()
-    for (const [key, t] of this.tiles) if (typeof t === 'object') this.dropTile(key, t)
+    for (const [key, t] of this.tiles) this.dropTile(key, t)
     this.tiles.clear()
+    this.loads.clear()
     this.routeMesh?.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose()
@@ -360,23 +386,22 @@ export class RideEngine {
   private onWorker(msg: WorkerResponse): void {
     if (this.disposed) return
     if (msg.type === 'ready') {
+      // A cached copy of the app must not read tiles written for another version of the schema.
+      if (msg.schema !== RIDE_SCHEMA) return this.fail(`ride tiles are "${msg.schema}", this app reads "${RIDE_SCHEMA}"; reload the page`)
       this.archiveBounds = msg.bounds
       if (msg.zoom !== RIDE_ZOOM) return this.fail(`ride tiles are z${msg.zoom}, expected z${RIDE_ZOOM}`)
       this.updateTiles()
       return
     }
     if (msg.type === 'error') {
-      // A failed header read means there is no tileset; a failed tile is skipped.
+      // A failed header read means there is no tileset; a failed tile is retried (tileLoads.ts).
       if (msg.id === null) this.fail(msg.message)
-      else console.warn('ride tile failed:', msg.message)
+      else if (this.loads.reject(msg.id, performance.now()) !== null) console.warn('ride tile failed, will retry:', msg.message)
       return
     }
-    const key = tileKey(msg.tile)
-    if (this.tiles.get(key) !== 'pending') return
-    if (!msg.scene) {
-      this.tiles.set(key, 'empty')
-      return
-    }
+    // A late or repeated answer (its request timed out, or its tile was dropped) is ignored.
+    const key = this.loads.resolve(msg.id, msg.scene ? 'loaded' : 'empty')
+    if (key === null || !msg.scene) return
     this.tiles.set(key, this.addTile(msg.scene))
     this.world.addTile(msg.scene)
   }
@@ -387,17 +412,20 @@ export class RideEngine {
 
   private updateTiles(): void {
     if (!this.archiveBounds) return
+    const now = performance.now()
     for (const t of this.wanted(LOAD_RING)) {
-      const key = tileKey(t)
-      if (this.tiles.has(key)) continue
-      this.tiles.set(key, 'pending')
-      this.send({ type: 'load', id: ++this.requestId, tile: t })
+      const req = this.loads.want(tileKey(t), t, now)
+      if (req) this.send({ type: 'load', id: req.id, tile: req.tile })
     }
+    // Timed-out requests fail, and retries that are due go out again.
+    for (const req of this.loads.tick(now)) this.send({ type: 'load', id: req.id, tile: req.tile })
     const keep = new Set(this.wanted(KEEP_RING).map(tileKey))
-    for (const [key, t] of this.tiles) {
-      if (keep.has(key) || t === 'pending') continue
-      if (typeof t === 'object') this.dropTile(key, t)
+    for (const key of this.loads.keys()) {
+      if (keep.has(key)) continue
+      const t = this.tiles.get(key)
+      if (t) this.dropTile(key, t)
       this.tiles.delete(key)
+      this.loads.forget(key)
     }
   }
 
@@ -454,8 +482,11 @@ export class RideEngine {
       const count = arr.length / INSTANCE_STRIDE
       if (!count) continue
       const mesh = new THREE.InstancedMesh(modelFor(kind), this.materials.prop, count)
+      // Rule-placed trees are stored shuffled, so drawing only the first part of them
+      // (setDecorShare) thins every street evenly instead of emptying some.
+      const step = kind === 'treeDecor' ? (count % 7919 === 0 ? 7907 : 7919) : 1
       for (let i = 0; i < count; i++) {
-        const o = i * INSTANCE_STRIDE
+        const o = ((i * step) % count) * INSTANCE_STRIDE
         pos.set(arr[o], 0, arr[o + 1])
         const sc = arr[o + 2]
         scl.set(sc, sc * (kind === 'tree' || kind === 'treeDecor' ? 0.9 + arr[o + 4] * 0.25 : 1), sc)
@@ -474,7 +505,11 @@ export class RideEngine {
       // Instances spread over the whole tile: cull by their combined sphere, not the model's.
       mesh.computeBoundingSphere()
       group.add(mesh)
-      if (kind === 'treeDecor') out.decor.push(mesh)
+      if (kind === 'treeDecor') {
+        mesh.userData.full = count
+        mesh.count = Math.ceil(count * this.decorShare)
+        out.decor.push(mesh)
+      }
     }
     this.applySourceView(out)
     this.scene.add(group)
@@ -501,8 +536,26 @@ export class RideEngine {
 
   // --- route ---------------------------------------------------------------------------------
 
-  private buildRoute(): void {
-    const legs = this.opts.route?.filter((l) => l.coordinates.length >= 2) ?? []
+  /** Replace the route drawn on the street (and ridden by the autopilot). Empty clears it. */
+  setRoute(route: readonly RouteLeg[]): void {
+    if (this.routeMesh) {
+      this.scene.remove(this.routeMesh)
+      this.routeMesh.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose()
+          ;(o.material as THREE.Material).dispose()
+        }
+      })
+    }
+    this.routeMesh = null
+    this.routePath = null
+    this.routeS = 0
+    this.autopilot = false
+    this.buildRoute(route)
+  }
+
+  private buildRoute(route: readonly RouteLeg[] | undefined = this.opts.route): void {
+    const legs = route?.filter((l) => l.coordinates.length >= 2) ?? []
     if (!legs.length) return
     const group = new THREE.Group()
     const all: number[] = []
@@ -645,8 +698,8 @@ export class RideEngine {
   }
 
   private centreTileReady(): boolean {
-    const t = this.tiles.get(tileKey(this.wanted(0)[0]))
-    return typeof t === 'object' || t === 'empty'
+    const s = this.loads.state(tileKey(this.wanted(0)[0]))
+    return s === 'loaded' || s === 'empty'
   }
 
   private readonly tick = (now: number): void => {
@@ -659,7 +712,10 @@ export class RideEngine {
 
     // Leave the overview once the surroundings are in (or the centre tile has waited 4 s for them).
     if (this.phase === 'loading' && this.centreTileReady()) this.centreWait += elapsed
-    const settled = [...this.tiles.values()].every((t) => t !== 'pending') || this.centreWait > 4
+    if (this.phase === 'loading' && this.loads.state(tileKey(this.wanted(0)[0])) === 'failed') {
+      this.fail('the ride tile under the start could not be loaded; check the connection and open the ride again')
+    }
+    const settled = this.loads.inFlight() === 0 || this.centreWait > 4
     if (this.phase === 'loading' && this.centreTileReady() && settled && this.overviewT > 1.2) {
       // Start on a street, facing along it, unless the link or the route says otherwise.
       if (!this.placed && !this.routePath) {
@@ -693,18 +749,19 @@ export class RideEngine {
     }
   }
 
-  /** Software or weak GPUs: drop shadows, then resolution, when frames run long. */
+  /**
+   * Software or weak GPUs: when frames run long, give up one thing at a time, cheapest loss
+   * first: sun shadows, half the rule-placed trees, resolution, then half the trees again.
+   */
   private adaptQuality(dt: number): void {
     this.frames++
     if (dt > 1 / 28) this.slowFrames++
     if (this.frames < 150) return
     if (this.slowFrames > 90) {
-      if (this.shadows) {
-        this.shadows = false
-        this.sun.castShadow = false
-      } else if (this.renderer.getPixelRatio() > 1) {
-        this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.5))
-      }
+      if (this.shadows) this.setShadows(false)
+      else if (this.decorShare > 0.5) this.setDecorShare(0.5)
+      else if (this.renderer.getPixelRatio() > 1) this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.5))
+      else if (this.decorShare > 0.25) this.setDecorShare(0.25)
     }
     this.frames = 0
     this.slowFrames = 0
@@ -763,7 +820,6 @@ export class RideEngine {
     const reach = this.fog.far + 760 // half a tile's diagonal
     const c = this.camera.position
     for (const t of this.tiles.values()) {
-      if (typeof t !== 'object') continue
       t.group.visible = Math.hypot(t.group.position.x - c.x, t.group.position.z - c.z) < reach
     }
   }

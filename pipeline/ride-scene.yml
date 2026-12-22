@@ -11,7 +11,7 @@
 #     (src/lib/ride/schema.test.ts fails when a key is missing here).
 #   - One zoom (z15, Planetiler's maximum): a tile is about 1 km on a side at this latitude and
 #     tile units are about 0.25 m.
-schema_name: "bike-nav ride scene"
+schema_name: "bike-nav ride scene v1"
 schema_description: "Buildings, streets, surfaces and street furniture for the bike-nav 3D ride, one zoom (z15), raw OSM tags."
 attribution: "<a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">&copy; OpenStreetMap contributors</a>"
 args:

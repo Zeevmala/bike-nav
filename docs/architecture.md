@@ -41,4 +41,4 @@ App: origin/destination ─► Valhalla bicycle costing (our profile) ─► rou
 | Build | `vite build` | bundler/import failures |
 | Golden routes *(queued)* | fixed TLV O/D set with expected properties | routing regressions, illegal routes |
 | Render smoke *(queued)* | headless Playwright load, 0 console errors | runtime/render failures |
-| 3D ride gate | `npm run qa:ride`: headless ride from the built tiles | empty or blank scene, wrong scale, walls that do not hold, lost attribution |
+| 3D ride gate | `npm run qa:ride` (own workflow, `ride.yml`): headless ride from the built tiles | empty or blank scene, streets drawn away from their coordinates, wrong scale, walls that do not hold, a dropped tile request that hangs the ride, lost attribution |

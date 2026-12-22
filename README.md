@@ -53,7 +53,7 @@ limits: [`docs/designs/ride-3d.md`](docs/designs/ride-3d.md).
 ```bash
 npm run build:ride   # ride scene tiles → public/ride.pmtiles (docker; same pinned extract)
 npm run dev          # the ride button appears once the tiles are there
-npm run qa:ride      # headless ride gate: street level, real metres, walls, attribution
+npm run qa:ride      # headless ride gate: street level, streets where the data puts them, walls, retries
 ```
 
 - **Controls:** arrows or WASD, space to brake, Esc for the map. On a phone: hold to pedal,
@@ -68,6 +68,8 @@ npm run qa:ride      # headless ride gate: street level, real metres, walls, att
   launch region, so most heights are assumed, and most trees are placed by rule. The
   **מקור הנתונים** button tints each building by where its height came from and hides the
   rule-placed trees. Terrain is flat; bridges and tunnels are not modelled.
+- **Phones:** not yet measured on one. Touch devices start without sun shadows and with half
+  the rule-placed trees, and the ride gives up more of both when frames run long.
 - A build made without `public/ride.pmtiles` has no ride button (`VITE_RIDE_URL` points at
   tiles hosted elsewhere, `off` hides the ride).
 

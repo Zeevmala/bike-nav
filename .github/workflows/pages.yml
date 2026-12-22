@@ -51,7 +51,12 @@ jobs:
       - name: Build bike overlay (when the pipeline has it)
         run: npm run --if-present build:overlay
       - name: Build ride scene tiles (the 3D ride; the button only shows when they are there)
-        run: npm run --if-present build:ride
+        # The map never waits for the ride: if its tiles fail to build, publish without it.
+        run: |
+          npm run --if-present build:ride || {
+            echo "::warning::ride tiles failed to build; publishing the map without the 3D ride"
+            rm -f public/ride.pmtiles pipeline/BUILD_INFO.ride
+          }
       - name: Build app for the Pages path
         env:
           VITE_ROUTING_URL: ${{ vars.ROUTING_URL }}

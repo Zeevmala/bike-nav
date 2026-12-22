@@ -45,22 +45,10 @@ jobs:
             cat pipeline/BUILD_INFO.overlay
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Build ride scene tiles (Planetiler custom schema → public/ride.pmtiles)
-        run: npm run build:ride
-      - name: Record ride tiles build
-        run: |
-          {
-            echo '### Ride scene tiles build'
-            echo '```'
-            cat pipeline/BUILD_INFO.ride
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Install Chromium for the render gates
+      - name: Install Chromium for the render smoke gate
         run: npx playwright-core install --with-deps chromium
       - name: Render smoke gate (own basemap + bike overlay)
         run: npm run qa:smoke
-      - name: 3D ride gate (ride tiles, street level, real metres)
-        run: npm run qa:ride
       - name: Upload smoke screenshot
         if: always()
         uses: actions/upload-artifact@v4
@@ -69,9 +57,6 @@ jobs:
           path: |
             scripts/qa/out/smoke.png
             scripts/qa/out/lane.png
-            scripts/qa/out/ride-overview.png
-            scripts/qa/out/ride.png
-            scripts/qa/out/ride-source.png
           if-no-files-found: ignore
       - name: Upload basemap BUILD_INFO
         if: always()
@@ -86,11 +71,4 @@ jobs:
         with:
           name: bike-overlay-build-info
           path: pipeline/BUILD_INFO.overlay
-          if-no-files-found: ignore
-      - name: Upload ride tiles BUILD_INFO
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ride-build-info
-          path: pipeline/BUILD_INFO.ride
           if-no-files-found: ignore

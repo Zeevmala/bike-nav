@@ -239,7 +239,8 @@ when the LTS model lands.
 Ze'ev asked for a street-level 3D Tel Aviv to cycle through, modelled on a Manhattan bike
 ride in the browser. Built as [`docs/designs/ride-3d.md`](docs/designs/ride-3d.md) proposes:
 own z15 tileset from the pinned extract (`npm run build:ride`), geometry built in a web
-worker in a local Transverse Mercator frame, three.js in a lazy chunk, `npm run qa:ride` in CI.
+worker in a local Transverse Mercator frame, three.js in a lazy chunk, `npm run qa:ride` in
+its own workflow (`.github/workflows/ride.yml`).
 
 Verified in the session (Geofabrik is blocked there, so on a stand-in extract rebuilt from
 Overture release 2026-12-16.0, OpenStreetMap-sourced buildings only, through the committed
@@ -252,21 +253,29 @@ schema, build script and pinned Planetiler 0.8.3 jar):
 | Height source, whole bbox | 1.1% mapped height, 9.4% mapped levels, 89.5% assumed |
 | Height source, nine tiles around Habima | 3% / 24% / 72% |
 | Trees | 1,881 mapped; about 180,000 placed by rule (hidden in the data-source view) |
-| Scene builder | 5.8 s for all tiles in node; worst tile 127 ms, 27,656 triangles |
+| Scene builder | 5.3 s for all tiles in node; worst tile 116 ms, 27,656 surface triangles |
+| Triangles, whole region | 1.70 M surfaces; 9.64 M instanced models, nearly all rule-placed trees; heaviest tile 189,130 with models |
 | Scale, in the running app | 10 s of pedalling: 58.82 m in the scene, 58.76 m between the reported coordinates (haversine) |
-| `qa:ride` | PASS in headless Chromium (software WebGL), 0 console errors |
+| Placement, in the running app | two streets read from the tileset drawn within 1 m of their coordinates; 475.29 m apart in the scene and on the WGS 84 ellipsoid |
+| `qa:ride` | PASS in headless Chromium (software WebGL), 0 console errors; fails when tile geometry is scaled by 1.18 |
+| Dropped tile request | retried, 9 of 9 tiles loaded; with every tile request failing: error screen and back to the map |
 | Seen drawn | Habima Square, Rothschild, the Gordon beach front, Azrieli, Rabin Square (screenshots) |
-| Bundle, gzip | map 371.5 KB (was 369.4); ride chunk 146.5 KB + worker 24.9 KB on demand |
+| Bundle, gzip | first load 374 KB (was 369); ride chunk 149 KB + worker 25 KB on demand |
 
 Not verified in the session: the real pinned extract (the PR's CI run does that), a real
-phone or GPU (frame rate is unknown; shadows and resolution step down by themselves when
-frames run long), and a route from a live Valhalla (checked against the scenario fixtures).
+phone or GPU (frame rate is unknown; touch devices start without shadows and with half the
+rule-placed trees, and more is given up when frames run long), and a route from a live
+Valhalla (checked against the scenario fixtures and a route laid along a street).
+
+A design-skeptic read (2026-12-22) raised five challenges, recorded with their resolutions
+at the end of the design doc: phone cost, the route preview claim, the ride in the map's
+release path, a gate that could not fail, and a dropped request that hung the ride.
 
 Findings:
 - OSM holds 65,323 of the 78,999 building footprints Overture lists in the launch bbox; the
   other 13,676 are machine-traced (Microsoft) and are not in the ride.
-- `site.bundle-budget` (450 KB for all JS and CSS in `dist/`) will fail at 543 KB although
-  the first load is unchanged. The eval is left as it is: the owner's call (design, "Open").
+- `site.bundle-budget` (450 KB for all JS and CSS in `dist/`) will fail at 548 KB although
+  the first load grows by 5 KB. The eval is left as it is: the owner's call (design, "Open").
 
 ## Iteration loop
 

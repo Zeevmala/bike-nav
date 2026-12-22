@@ -5,11 +5,19 @@
  * The pipeline copies tags as strings and decides nothing. Every number the scene needs is
  * derived here, and wherever the data is silent the result says so (`source: 'assumed'`),
  * so a guessed building can always be told from a mapped one. In the launch region OSM gives
- * a height or a level count for about 8% of buildings (18% in central Tel Aviv, measured
- * 2026-12-22 on Overture release 2026-12-16.0, which carries the OSM tags); the rest are
- * assumed.
+ * a height or a level count for roughly one building in ten, more in the centre; the rest are
+ * assumed. The measured shares of each build are in pipeline/BUILD_INFO.ride, and the
+ * figures behind the design are in docs/designs/ride-3d.md.
  */
 import { classifyWay, SIDE_RULES, WAY_RULES, type BikeFeature, type OsmTags } from '../bikeTags.ts'
+
+/**
+ * Name and version of the tile schema, written into the archive's metadata as `name`
+ * (`schema_name` in pipeline/ride-scene.yml; schema.test.ts keeps the two equal). Raise the
+ * number when a layer or an attribute changes meaning: the ride refuses tiles of another
+ * version instead of misreading them.
+ */
+export const RIDE_SCHEMA = 'bike-nav ride scene v1'
 
 /** The tileset has one zoom: Planetiler's maximum. A tile is about 1 km wide in Tel Aviv. */
 export const RIDE_ZOOM = 15
@@ -66,9 +74,13 @@ export const STOREY_M = 3.1
 export const LEVELS_EXTRA_M = 1
 /** Taller than this is treated as a tagging error and clamped. */
 export const MAX_HEIGHT_M = 450
+/** Assumption: thickness of a canopy (`building=roof`, a carport) with no mapped `min_height`. */
+export const CANOPY_M = 0.4
 
 /** Building values that are single-storey structures when nothing says otherwise. */
 const LOW_KINDS = new Set(['garage', 'garages', 'shed', 'roof', 'hut', 'kiosk', 'carport', 'service', 'toilets', 'greenhouse', 'container'])
+/** Open structures: a roof on posts, with nothing to ride into underneath. */
+const CANOPY_KINDS = new Set(['roof', 'carport'])
 const HOUSE_KINDS = new Set(['house', 'detached', 'semidetached_house', 'bungalow', 'terrace'])
 
 /** Levels assumed for a building with no height and no level count, from its type and id. */
@@ -92,7 +104,7 @@ export interface BuildingHeight {
 export function buildingHeight(props: Props, seed: number): BuildingHeight {
   const baseTag = parseMetres(props['min_height'])
   const minLevel = parseCount(props['building:min_level'])
-  const base = Math.min(baseTag ?? (minLevel !== null ? minLevel * STOREY_M : 0), MAX_HEIGHT_M - STOREY_M)
+  let base = Math.min(baseTag ?? (minLevel !== null ? minLevel * STOREY_M : 0), MAX_HEIGHT_M - STOREY_M)
   const h = parseMetres(props['height'])
   const levels = parseCount(props['building:levels'])
   let top: number
@@ -109,6 +121,9 @@ export function buildingHeight(props: Props, seed: number): BuildingHeight {
   }
   top = Math.min(top, MAX_HEIGHT_M)
   if (top <= base) top = base + STOREY_M
+  // A canopy mapped without `min_height` is a slab at roof height, not a block from the ground.
+  const kind = str(props['kind'])
+  if (baseTag === null && minLevel === null && kind && CANOPY_KINDS.has(kind)) base = Math.max(0, top - CANOPY_M)
   return { top, base, source }
 }
 
@@ -177,9 +192,13 @@ export function isOneway(props: Props): boolean {
   return kind === 'motorway' || kind === 'motorway_link'
 }
 
+/**
+ * Below ground, so not drawn. A building passage is at street level and is drawn; the
+ * building above it is still a solid block (docs/designs/ride-3d.md, not in this version).
+ */
 export const isTunnel = (props: Props): boolean => {
   const v = str(props['tunnel'])
-  return v !== undefined && v !== 'no'
+  return v !== undefined && v !== 'no' && v !== 'building_passage'
 }
 
 /**

@@ -153,8 +153,9 @@ owner, not by the loop; follow-ups are in the backlog until the design is approv
 - [x] 3D street-level ride v0: ride scene tileset (`pipeline/ride-scene.yml`,
       `npm run build:ride` → `public/ride.pmtiles`, z15, raw tags), scene frame in real
       metres, tile → scene builder in a web worker, three.js first-person ride with HUD,
-      mini-map, data-source view, route line and autopilot; `npm run qa:ride` in CI.
-      *(Done 2026-12-22: `src/lib/ride/**` (frame vs PROJ < 1 mm, clipping, extrusion, height provenance, bike classes from `bikeTags.ts`, bike model, collisions; 76 tests) + `src/ride/**` + `scripts/qa/ride.mjs`. Verified locally with the pinned Planetiler jar on a stand-in extract rebuilt from Overture 2026-12-16.0 (Geofabrik is blocked in the sandbox): schema examples 13/13, 221 tiles, `qa:ride` PASS in headless Chromium at Habima (9 tiles, 8,249 buildings, 58.82 m ridden vs 58.76 m between coordinates). The real-extract proof is the PR's CI run.)*
+      mini-map, data-source view, route line and autopilot; `npm run qa:ride` in its own
+      workflow (`ride.yml`).
+      *(Done 2026-12-22: `src/lib/ride/**` (frame vs PROJ < 1 mm, clipping, extrusion, height provenance, bike classes from `bikeTags.ts`, bike model, collisions, tile loading, generated-input properties; 99 tests) + `src/ride/**` + `scripts/qa/ride.mjs`. Verified locally with the pinned Planetiler jar on a stand-in extract rebuilt from Overture 2026-12-16.0 (Geofabrik is blocked in the sandbox): schema examples 13/13, 221 tiles, `qa:ride` PASS in headless Chromium at Habima (9 tiles, 8,249 buildings, 58.82 m ridden vs 58.76 m between coordinates). The real-extract proof is the PR's "3D ride" workflow run. A design-skeptic read the same day raised five challenges; all are resolved in the design doc: tile retries, a lighter start on phones, a gate that checks placement against the tileset, the ride out of CI's deploy path.)*
 
 ## Backlog (needs breakdown before queueing)
 
@@ -178,7 +179,10 @@ owner, not by the loop; follow-ups are in the backlog until the design is approv
   at build time as their own column (Tel Aviv GIS layer 513 has them; no licence is named, so
   it needs the owner's decision first); terrain; bridges and tunnels; roof shapes; a
   `.factory/scenarios/` ride scenario once the driver can serve a PMTiles fixture; a separate
-  bundle budget for the on-demand ride chunk in `.factory/evals.sh`.
+  bundle budget for the on-demand ride chunk in `.factory/evals.sh`; frame rate measured on a
+  mid-range phone and a drawing budget set from it; building passages a rider can pass; a
+  route planned by Valhalla ridden in the gate; a MapLibre pitched-camera route preview as
+  the cheap alternative for previewing routes.
 
 ## Blocked
 
