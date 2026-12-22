@@ -244,7 +244,11 @@ its own workflow (`.github/workflows/ride.yml`).
 
 Verified in the session (Geofabrik is blocked there, so on a stand-in extract rebuilt from
 Overture release 2026-12-16.0, OpenStreetMap-sourced buildings only, through the committed
-schema, build script and pinned Planetiler 0.8.3 jar):
+schema, build script and pinned Planetiler 0.8.3 jar). The pull request's "3D ride" workflow
+then built and rode the real pinned extract, green: 221 tiles, 4.4 MB, 79,102 building and
+48,063 way features, heights 1.2% / 9.1% / 89.7%, 2,146 mapped trees, two streets within 1 m
+of their tileset positions and 801.47 m apart in the scene and on the ellipsoid. The table
+below is the stand-in:
 
 | Check | Result |
 |---|---|
@@ -262,7 +266,7 @@ schema, build script and pinned Planetiler 0.8.3 jar):
 | Seen drawn | Habima Square, Rothschild, the Gordon beach front, Azrieli, Rabin Square (screenshots) |
 | Bundle, gzip | first load 374 KB (was 369); ride chunk 149 KB + worker 25 KB on demand |
 
-Not verified in the session: the real pinned extract (the PR's CI run does that), a real
+Not verified: a real
 phone or GPU (frame rate is unknown; touch devices start without shadows and with half the
 rule-placed trees, and more is given up when frames run long), and a route from a live
 Valhalla (checked against the scenario fixtures and a route laid along a street).
