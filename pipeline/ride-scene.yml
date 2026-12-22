@@ -1,0 +1,460 @@
+# Ride scene tileset: everything the 3D street-level ride (src/ride/**) draws, at one zoom.
+# Built by pipeline/build_ride.sh (Planetiler YAML custom-map engine) from the same pinned OSM
+# extract, engine and launch bbox as the basemap and the bike overlay → public/ride.pmtiles.
+#
+# Rules this schema keeps (docs/designs/ride-3d.md):
+#   - Raw tags, no decisions. Heights, levels, widths and lane counts are copied as OSM has
+#     them (strings); the client parses them and records where each building's height came
+#     from (tag, levels or assumed). Nothing is guessed in the pipeline.
+#   - The bike tags on `road` are exactly the keys src/lib/bikeTags.ts reads, so the ride
+#     classifies lanes with the same table as the overlay and the router
+#     (src/lib/ride/schema.test.ts fails when a key is missing here).
+#   - One zoom (z15, Planetiler's maximum): a tile is about 1 km on a side at this latitude and
+#     tile units are about 0.25 m.
+schema_name: "bike-nav ride scene"
+schema_description: "Buildings, streets, surfaces and street furniture for the bike-nav 3D ride, one zoom (z15), raw OSM tags."
+attribution: "<a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">&copy; OpenStreetMap contributors</a>"
+args:
+  osm_path:
+    description: "Pinned OSM extract (pipeline/osm-extract.env)"
+    default: "data/sources/osm.pbf"
+  ocean_path:
+    description: "OSM water polygons (osmdata.openstreetmap.de, the file the basemap build downloads)"
+    default: "data/sources/water-polygons-split-3857.zip"
+sources:
+  osm:
+    type: "osm"
+    local_path: "${ args.osm_path }"
+  ocean:
+    type: "shapefile"
+    local_path: "${ args.ocean_path }"
+layers:
+  - id: "sea"
+    features:
+      - source: "ocean"
+        geometry: "polygon"
+        min_zoom: 15
+        min_size: 0
+
+  - id: "building"
+    features:
+      - source: "osm"
+        geometry: "polygon"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          building: "__any__"
+        exclude_when:
+          building: ["no"]
+          location: ["underground"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            tag_value: "building"
+          - key: "height"
+          - key: "building:levels"
+          - key: "min_height"
+          - key: "building:min_level"
+          - key: "building:colour"
+          - key: "building:material"
+          - key: "roof:shape"
+          - key: "roof:levels"
+          - key: "roof:height"
+          - key: "name"
+          - key: "name:he"
+      - source: "osm"
+        geometry: "polygon"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          building:part: "__any__"
+        exclude_when:
+          building:part: ["no"]
+          location: ["underground"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "part"
+            value: 1
+          - key: "kind"
+            tag_value: "building:part"
+          - key: "height"
+          - key: "building:levels"
+          - key: "min_height"
+          - key: "building:min_level"
+          - key: "building:colour"
+          - key: "building:material"
+          - key: "roof:shape"
+          - key: "roof:levels"
+          - key: "roof:height"
+
+  - id: "road"
+    features:
+      - source: "osm"
+        geometry: "line"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          highway:
+            - "motorway"
+            - "motorway_link"
+            - "trunk"
+            - "trunk_link"
+            - "primary"
+            - "primary_link"
+            - "secondary"
+            - "secondary_link"
+            - "tertiary"
+            - "tertiary_link"
+            - "unclassified"
+            - "residential"
+            - "living_street"
+            - "service"
+            - "road"
+            - "busway"
+            - "pedestrian"
+            - "cycleway"
+            - "footway"
+            - "path"
+            - "bridleway"
+            - "steps"
+            - "track"
+        exclude_when:
+          area: ["yes"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            tag_value: "highway"
+          - key: "name"
+          - key: "name:he"
+          - key: "name:en"
+          - key: "lanes"
+          - key: "width"
+          - key: "oneway"
+          - key: "service"
+          - key: "sidewalk"
+          - key: "surface"
+          - key: "layer"
+          - key: "bridge"
+          - key: "tunnel"
+          # Bike tags: the keys src/lib/bikeTags.ts reads (plus `highway` itself, which the
+          # client restores from `kind`).
+          - key: "bicycle"
+          - key: "access"
+          - key: "foot"
+          - key: "footway"
+          - key: "segregated"
+          - key: "cycleway"
+          - key: "cycleway:both"
+          - key: "cycleway:left"
+          - key: "cycleway:right"
+          - key: "cycleway:surface"
+          - key: "cycleway:both:surface"
+          - key: "cycleway:left:surface"
+          - key: "cycleway:right:surface"
+      - source: "osm"
+        geometry: "line"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          railway: ["rail", "light_rail", "tram"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            value: "rail"
+          - key: "railway"
+          - key: "layer"
+          - key: "bridge"
+          - key: "tunnel"
+
+  - id: "area"
+    features:
+      - source: "osm"
+        geometry: "polygon"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          leisure: ["park", "garden", "pitch", "playground", "dog_park", "swimming_pool"]
+          landuse: ["grass", "meadow", "forest", "cemetery", "village_green", "recreation_ground", "construction", "railway"]
+          natural: ["wood", "scrub", "grassland", "beach", "sand", "water"]
+          amenity: ["parking"]
+          man_made: ["pier", "breakwater"]
+        exclude_when:
+          location: ["underground"]
+          parking: ["underground", "multi-storey"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            type: "match_value"
+          - key: "name"
+          - key: "name:he"
+          - key: "surface"
+      - source: "osm"
+        geometry: "polygon"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          __all__:
+            - highway: ["pedestrian", "footway"]
+            - area: ["yes"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            value: "plaza"
+          - key: "name"
+          - key: "name:he"
+          - key: "surface"
+
+  - id: "line"
+    features:
+      - source: "osm"
+        geometry: "line"
+        min_zoom: 15
+        min_size: 0
+        include_when:
+          natural: ["tree_row"]
+          barrier: ["wall", "fence", "hedge", "retaining_wall"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            type: "match_value"
+          - key: "height"
+
+  - id: "point"
+    features:
+      - source: "osm"
+        geometry: "point"
+        min_zoom: 15
+        include_when:
+          natural: ["tree"]
+          highway: ["street_lamp", "traffic_signals", "crossing", "bus_stop"]
+          amenity: ["bench", "bicycle_parking", "bicycle_rental", "fountain"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            type: "match_value"
+          - key: "name"
+          - key: "name:he"
+          - key: "capacity"
+          - key: "crossing"
+          - key: "height"
+
+  - id: "place"
+    features:
+      - source: "osm"
+        geometry: "point"
+        min_zoom: 15
+        include_when:
+          place: ["suburb", "quarter", "neighbourhood"]
+        attributes:
+          - key: "id"
+            value: "${ feature.id }"
+          - key: "kind"
+            tag_value: "place"
+          - key: "name"
+          - key: "name:he"
+          - key: "name:en"
+
+examples:
+  - name: "building with a height and levels keeps both as raw strings"
+    input:
+      source: "osm"
+      geometry: "polygon"
+      tags:
+        building: "apartments"
+        height: "14.5"
+        building:levels: "4"
+        name: "x"
+    output:
+      layer: "building"
+      geometry: "polygon"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "apartments"
+        height: "14.5"
+        building:levels: "4"
+  - name: "untagged building carries no height: the client must flag it as assumed"
+    input:
+      source: "osm"
+      geometry: "polygon"
+      tags:
+        building: "yes"
+    output:
+      layer: "building"
+      geometry: "polygon"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "yes"
+  - name: "building part is flagged"
+    input:
+      source: "osm"
+      geometry: "polygon"
+      tags:
+        building:part: "yes"
+        height: "120"
+        min_height: "40"
+    output:
+      layer: "building"
+      geometry: "polygon"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        part: 1
+        height: "120"
+        min_height: "40"
+  - name: "underground building is left out"
+    input:
+      source: "osm"
+      geometry: "polygon"
+      tags:
+        building: "yes"
+        location: "underground"
+    output: []
+  - name: "road keeps the bike tags the shared table reads"
+    input:
+      source: "osm"
+      geometry: "line"
+      tags:
+        highway: "tertiary"
+        name: "אבן גבירול"
+        name:he: "אבן גבירול"
+        lanes: "4"
+        oneway: "no"
+        cycleway:right: "lane"
+        surface: "asphalt"
+    output:
+      layer: "road"
+      geometry: "line"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "tertiary"
+        name: "אבן גבירול"
+        name:he: "אבן גבירול"
+        lanes: "4"
+        cycleway:right: "lane"
+        surface: "asphalt"
+  - name: "designated shared path keeps bicycle, foot and segregated"
+    input:
+      source: "osm"
+      geometry: "line"
+      tags:
+        highway: "path"
+        bicycle: "designated"
+        foot: "designated"
+        segregated: "no"
+    output:
+      layer: "road"
+      geometry: "line"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "path"
+        bicycle: "designated"
+        foot: "designated"
+        segregated: "no"
+  - name: "light rail is a rail line"
+    input:
+      source: "osm"
+      geometry: "line"
+      tags:
+        railway: "light_rail"
+    output:
+      layer: "road"
+      geometry: "line"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "rail"
+        railway: "light_rail"
+  - name: "park polygon"
+    input:
+      source: "osm"
+      geometry: "polygon"
+      tags:
+        leisure: "park"
+        name: "גן מאיר"
+    output:
+      layer: "area"
+      geometry: "polygon"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "park"
+        name: "גן מאיר"
+  - name: "pedestrian square is a plaza"
+    input:
+      source: "osm"
+      geometry: "polygon"
+      tags:
+        highway: "pedestrian"
+        area: "yes"
+    output:
+      layer: "area"
+      geometry: "polygon"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "plaza"
+  - name: "tree point"
+    input:
+      source: "osm"
+      geometry: "point"
+      tags:
+        natural: "tree"
+    output:
+      layer: "point"
+      geometry: "point"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "tree"
+  - name: "bike-share dock"
+    input:
+      source: "osm"
+      geometry: "point"
+      tags:
+        amenity: "bicycle_rental"
+        capacity: "20"
+    output:
+      layer: "point"
+      geometry: "point"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "bicycle_rental"
+        capacity: "20"
+  - name: "neighbourhood label"
+    input:
+      source: "osm"
+      geometry: "point"
+      tags:
+        place: "neighbourhood"
+        name: "לב העיר"
+    output:
+      layer: "place"
+      geometry: "point"
+      min_zoom: 15
+      allow_extra_tags: true
+      tags:
+        kind: "neighbourhood"
+        name: "לב העיר"
+  - name: "sea polygon from the water-polygons file"
+    input:
+      source: "ocean"
+      geometry: "polygon"
+      tags:
+        x: 1
+    output:
+      layer: "sea"
+      geometry: "polygon"
+      min_zoom: 15

@@ -234,6 +234,40 @@ credits those as `shared_path` too. The overlay draws only designated ones, whic
 gate one-sided-safe, but the route explanation may over-credit plain footways; worth a look
 when the LTS model lands.
 
+## 3D ride v0 (session with the owner, 2026-12-22)
+
+Ze'ev asked for a street-level 3D Tel Aviv to cycle through, modelled on a Manhattan bike
+ride in the browser. Built as [`docs/designs/ride-3d.md`](docs/designs/ride-3d.md) proposes:
+own z15 tileset from the pinned extract (`npm run build:ride`), geometry built in a web
+worker in a local Transverse Mercator frame, three.js in a lazy chunk, `npm run qa:ride` in CI.
+
+Verified in the session (Geofabrik is blocked there, so on a stand-in extract rebuilt from
+Overture release 2026-12-16.0, OpenStreetMap-sourced buildings only, through the committed
+schema, build script and pinned Planetiler 0.8.3 jar):
+
+| Check | Result |
+|---|---|
+| Schema examples (`planetiler verify`) | 13/13 |
+| Tileset | 221 tiles, 3.8 MB; 73,397 building and 52,148 way features |
+| Height source, whole bbox | 1.1% mapped height, 9.4% mapped levels, 89.5% assumed |
+| Height source, nine tiles around Habima | 3% / 24% / 72% |
+| Trees | 1,881 mapped; about 180,000 placed by rule (hidden in the data-source view) |
+| Scene builder | 5.8 s for all tiles in node; worst tile 127 ms, 27,656 triangles |
+| Scale, in the running app | 10 s of pedalling: 58.82 m in the scene, 58.76 m between the reported coordinates (haversine) |
+| `qa:ride` | PASS in headless Chromium (software WebGL), 0 console errors |
+| Seen drawn | Habima Square, Rothschild, the Gordon beach front, Azrieli, Rabin Square (screenshots) |
+| Bundle, gzip | map 371.5 KB (was 369.4); ride chunk 146.5 KB + worker 24.9 KB on demand |
+
+Not verified in the session: the real pinned extract (the PR's CI run does that), a real
+phone or GPU (frame rate is unknown; shadows and resolution step down by themselves when
+frames run long), and a route from a live Valhalla (checked against the scenario fixtures).
+
+Findings:
+- OSM holds 65,323 of the 78,999 building footprints Overture lists in the launch bbox; the
+  other 13,676 are machine-traced (Microsoft) and are not in the ride.
+- `site.bundle-budget` (450 KB for all JS and CSS in `dist/`) will fail at 543 KB although
+  the first load is unchanged. The eval is left as it is: the owner's call (design, "Open").
+
 ## Iteration loop
 
 Human / sprint cadence:

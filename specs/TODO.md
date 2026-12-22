@@ -145,6 +145,17 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
 - [x] Shared-path class, router side: in `src/lib/explain.ts` add `InfraClass` `shared_path` (car-free, shared with pedestrians; Hebrew label `שביל משותף להולכי רגל`, own `INFRA_COLOR`), ranked between `lane` and `quiet`. `classifyEdge`: `use` ∈ {`path`, `footway`, `sidewalk`, `pedestrian`, `bridleway`} with `cycle_lane` `dedicated`/`separated` → `dedicated` (segregated bike part, no cars); with `cycle_lane` `shared` → `shared_path`. Update explain/profile tests and `infraRank` in `overlayCheck.ts` (shared_path ranks below dedicated and lane, above quiet). Run `npm run verify:routes` (costing untouched; dedicated share is expected to rise) and record old → new numbers in PROJECT_STATE.md. Accept: tests for each new `classifyEdge` branch; golden gate green; `npm run verify` green. *(Done 2026-11-27: `shared_path` InfraClass + path/footway/sidewalk/pedestrian/bridleway `cycle_lane` branches in `classifyEdge`, infraRank dedicated 3 > lane 2 > shared_path 1 > rest 0; 11 new classifyEdge cases, `npm run verify` green locally; golden gate runs in Routing CI on the PR (Geofabrik blocked in the tick sandbox), old → new numbers recorded in PROJECT_STATE.md from that run.)*
 - [x] Shared-path class, overlay side: read the pinned `VALHALLA_IMAGE`'s graph Lua for how `highway=path|footway + bicycle=designated` sets `cycle_lane` (`segregated`, `foot`, `footway=sidewalk`) and mirror it in `bikeTags.ts`: the `designated-path` rule splits into `dedicated` (Valhalla `cycle_lane=dedicated`) and `shared_path` (`shared`); `OVERLAY_CLASSES` gains `shared_path`; fixtures get the corrected Valhalla edges (`use=path`, `cycle_lane`); regenerate `pipeline/bike-overlay.yml`; style colour for the new class. Accept: `npm run verify:overlay` passes live (≤ 2% mismatch; leftovers XFAIL by way id with reasons); `npm run verify` green. *(Done 2026-11-28: read the pinned Valhalla 3.9.3 `lua/graph.lua` (use assignment + the cycleway/footway/path `cycle_lane` block) and mirrored it as three way rules in `bikeTags.ts`: `designated-no-foot` (foot=no/agricultural/discouraged/forestry → Valhalla use=cycleway, cycle_lane=separated → dedicated), `designated-path-segregated` (path/footway + segregated=yes → cycle_lane=dedicated → dedicated), `designated-path-shared` (otherwise → cycle_lane=shared → `shared_path`); footway=sidewalk/crossing and bridleway draw nothing (Valhalla gives them their own use, no path cycle_lane). `OVERLAY_CLASSES` gains `shared_path`; fixtures corrected (cycleways cycle_lane=dedicated, designated path/footway use=path/footway + cycle_lane) plus 5 new (segregated, segregated=no, foot=no, sidewalk, bridleway) = 25; `pipeline/bike-overlay.yml` regenerated; style colour/width for `shared_path` with tests. `npm run verify` green (239 tests). Live `verify:overlay` runs in Routing CI on the PR (Geofabrik/ghcr blocked in the tick sandbox); result goes to PROJECT_STATE.md from that run.)*
 
+### 3D ride (asked by Ze'ev 2026-12-22)
+
+Design: [`docs/designs/ride-3d.md`](../docs/designs/ride-3d.md). Built in a session with the
+owner, not by the loop; follow-ups are in the backlog until the design is approved.
+
+- [x] 3D street-level ride v0: ride scene tileset (`pipeline/ride-scene.yml`,
+      `npm run build:ride` → `public/ride.pmtiles`, z15, raw tags), scene frame in real
+      metres, tile → scene builder in a web worker, three.js first-person ride with HUD,
+      mini-map, data-source view, route line and autopilot; `npm run qa:ride` in CI.
+      *(Done 2026-12-22: `src/lib/ride/**` (frame vs PROJ < 1 mm, clipping, extrusion, height provenance, bike classes from `bikeTags.ts`, bike model, collisions; 76 tests) + `src/ride/**` + `scripts/qa/ride.mjs`. Verified locally with the pinned Planetiler jar on a stand-in extract rebuilt from Overture 2026-12-16.0 (Geofabrik is blocked in the sandbox): schema examples 13/13, 221 tiles, `qa:ride` PASS in headless Chromium at Habima (9 tiles, 8,249 buildings, 58.82 m ridden vs 58.76 m between coordinates). The real-extract proof is the PR's CI run.)*
+
 ## Backlog (needs breakdown before queueing)
 
 - Hosting/deploy decision (static app host + Valhalla server; budget and region).
@@ -163,6 +174,11 @@ explanation's vocabulary, and a live gate checks the tiles against Valhalla's ow
   `pipeline/osm-extract.env`). Also guarantees routing and basemap use identical bytes.
 - Municipal bike-network data integration (an OSM-vs-municipal audit is running separately;
   queue items will come from its findings).
+- 3D ride follow-ups (after `docs/designs/ride-3d.md` is approved): measured building heights
+  at build time as their own column (Tel Aviv GIS layer 513 has them; no licence is named, so
+  it needs the owner's decision first); terrain; bridges and tunnels; roof shapes; a
+  `.factory/scenarios/` ride scenario once the driver can serve a PMTiles fixture; a separate
+  bundle budget for the on-demand ride chunk in `.factory/evals.sh`.
 
 ## Blocked
 

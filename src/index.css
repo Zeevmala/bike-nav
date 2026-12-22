@@ -14,3 +14,71 @@ body { font-family: system-ui, sans-serif; background: #f4f4f2; }
 .breakdown-bar span { display: block; height: 100%; }
 .breakdown-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .breakdown-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 4px; vertical-align: -1px; }
+
+/* 3D ride (src/ride/**). Sits above the map; mobile-first, one-thumb controls. */
+.ride-open {
+  position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 2;
+  font: inherit; font-size: 16px; font-weight: 600; padding: 12px 20px; min-height: 48px;
+  color: #fff; background: #1a7f37; border: 0; border-radius: 24px; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.ride-open:focus-visible, .ride button:focus-visible { outline: 3px solid #ffd33d; outline-offset: 2px; }
+.ride { position: fixed; inset: 0; z-index: 10; background: #cfe2ee; color: #fff; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.ride-canvas { position: absolute; inset: 0; }
+.ride-top {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); inset-inline: 12px;
+  display: flex; align-items: flex-start; gap: 12px; pointer-events: none;
+}
+.ride-top > * { pointer-events: auto; }
+.ride-minimap { width: 96px; height: 96px; flex: none; border-radius: 50%; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); pointer-events: none; }
+.ride-street { flex: 1; min-width: 0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 12px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.ride-street-name { font-size: 24px; font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ride-street-sub { font-size: 16px; opacity: 0.95; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ride-chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 10px;
+  font-size: 14px; background: rgba(20, 26, 30, 0.72); border-radius: 12px; text-shadow: none;
+}
+.ride-chip i, .ride-legend-row i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.ride-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.ride-btn {
+  min-width: 44px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 18px; color: #fff;
+  background: rgba(20, 26, 30, 0.72); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 22px; cursor: pointer;
+}
+.ride-btn-text { font-size: 14px; }
+.ride-btn.on { background: #fff; color: #14191d; }
+.ride-legend {
+  position: absolute; top: 132px; inset-inline-start: 12px; max-width: 260px; padding: 10px 12px;
+  font-size: 14px; line-height: 1.5; background: rgba(20, 26, 30, 0.8); border-radius: 10px;
+}
+.ride-legend-title { font-weight: 700; margin-bottom: 4px; }
+.ride-legend-row { display: flex; align-items: center; gap: 8px; }
+.ride-legend-note { margin-top: 6px; font-size: 13px; opacity: 0.9; }
+.ride-loading, .ride-hint {
+  position: absolute; left: 50%; transform: translate(-50%, -50%); padding: 12px 22px;
+  background: rgba(20, 26, 30, 0.78); border-radius: 14px; white-space: nowrap; pointer-events: none;
+}
+.ride-loading { top: 50%; font-size: 22px; }
+.ride-loading-solo { position: fixed; z-index: 10; color: #fff; }
+.ride-hint { top: 62%; font-size: 15px; max-width: calc(100% - 32px); white-space: normal; text-align: center; }
+.ride-error {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 48px);
+  display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 18px 22px;
+  font-size: 18px; background: rgba(20, 26, 30, 0.88); border-radius: 14px; text-align: center;
+}
+.ride-error-detail { font-size: 13px; opacity: 0.85; overflow-wrap: anywhere; }
+.ride-error button { font: inherit; min-height: 44px; padding: 0 18px; border-radius: 22px; border: 0; cursor: pointer; }
+.ride-brake {
+  position: absolute; bottom: max(28px, env(safe-area-inset-bottom)); inset-inline-end: 14px; width: 64px; height: 64px;
+  font: inherit; font-size: 16px; font-weight: 700; color: #fff; background: rgba(207, 34, 46, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.6); border-radius: 50%; cursor: pointer; touch-action: none;
+}
+.ride-attribution {
+  position: absolute; bottom: max(4px, env(safe-area-inset-bottom)); left: 6px; padding: 1px 6px;
+  font-size: 11px; background: rgba(255, 255, 255, 0.75); border-radius: 3px;
+}
+.ride-attribution a { color: #24292f; text-decoration: none; }
+@media (min-width: 720px) {
+  .ride-minimap { width: 128px; height: 128px; }
+  .ride-street-name { font-size: 30px; }
+  .ride-legend { top: 164px; }
+}

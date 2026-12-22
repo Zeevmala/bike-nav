@@ -1,7 +1,7 @@
 name: Deploy preview link
 
 # Publishes the app as a static site on GitHub Pages after CI is green on main:
-# own basemap (+ bike overlay once `build:overlay` exists), self-hosted glyphs, no keys.
+# own basemap, bike overlay and ride scene tiles, self-hosted glyphs, no keys.
 # Routing comes from the repository variable ROUTING_URL (an HTTPS Valhalla). While it is
 # unset the build is view-only and the trip panel says routing is not available yet.
 on:
@@ -50,6 +50,8 @@ jobs:
         run: npm run build:tiles
       - name: Build bike overlay (when the pipeline has it)
         run: npm run --if-present build:overlay
+      - name: Build ride scene tiles (the 3D ride; the button only shows when they are there)
+        run: npm run --if-present build:ride
       - name: Build app for the Pages path
         env:
           VITE_ROUTING_URL: ${{ vars.ROUTING_URL }}
@@ -65,6 +67,7 @@ jobs:
             echo '```'
             cat pipeline/BUILD_INFO
             [ -f pipeline/BUILD_INFO.overlay ] && cat pipeline/BUILD_INFO.overlay
+            [ -f pipeline/BUILD_INFO.ride ] && cat pipeline/BUILD_INFO.ride
             ls -lh dist/*.pmtiles
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
