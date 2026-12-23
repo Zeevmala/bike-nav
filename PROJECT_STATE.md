@@ -278,8 +278,10 @@ release path, a gate that could not fail, and a dropped request that hung the ri
 Findings:
 - OSM holds 65,323 of the 78,999 building footprints Overture lists in the launch bbox; the
   other 13,676 are machine-traced (Microsoft) and are not in the ride.
-- `site.bundle-budget` (450 KB for all JS and CSS in `dist/`) will fail at 548 KB although
-  the first load grows by 5 KB. The eval is left as it is: the owner's call (design, "Open").
+- `site.bundle-budget` (450 KB for all JS and CSS in `dist/`) failed at 548 KB although
+  the first load grew by 5 KB. Decided by the owner on 2026-12-23: the check now budgets the
+  first load (450 KB, measured 374) and on-demand chunks (`site.on-demand-budget`, 210 KB,
+  measured 174) separately.
 
 ## Iteration loop
 

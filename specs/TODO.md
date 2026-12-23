@@ -178,8 +178,7 @@ owner, not by the loop; follow-ups are in the backlog until the design is approv
 - 3D ride follow-ups (after `docs/designs/ride-3d.md` is approved): measured building heights
   at build time as their own column (Tel Aviv GIS layer 513 has them; no licence is named, so
   it needs the owner's decision first); terrain; bridges and tunnels; roof shapes; a
-  `.factory/scenarios/` ride scenario once the driver can serve a PMTiles fixture; a separate
-  bundle budget for the on-demand ride chunk in `.factory/evals.sh`; frame rate measured on a
+  `.factory/scenarios/` ride scenario once the driver can serve a PMTiles fixture; frame rate measured on a
   mid-range phone and a drawing budget set from it; building passages a rider can pass; a
   route planned by Valhalla ridden in the gate; a MapLibre pitched-camera route preview as
   the cheap alternative for previewing routes.
