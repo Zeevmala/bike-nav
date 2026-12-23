@@ -1,7 +1,7 @@
 # 3D ride: cycle through Tel Aviv at street level
 
-Status: **proposed** in the pull request that adds it (2026-12-22). Merging that pull request
-approves this design. Asked for by Ze'ev on 2026-12-22, with a browser game that lets you
+Status: **approved** on 2026-12-23, when the owner merged the pull request that added it
+(proposed 2026-12-22). Asked for by Ze'ev on 2026-12-22, with a browser game that lets you
 cycle through Manhattan as the reference for the experience (nothing of it is copied: no
 code, models or textures).
 
@@ -142,6 +142,10 @@ stand-in gave nearly the same shares (1.1%, 9.4%, 89.5%). Measured on Overture i
    This pull request leaves the eval untouched: the check is the owner's. Options: budget
    the first load and the on-demand ride chunk separately, or raise the one number. Until one
    is chosen, merging turns that check red.
+   **Decided by the owner on 2026-12-23: count the ride chunk apart.** `site.bundle-budget`
+   now measures the first load (the files `dist/index.html` names, 450 KB as before) and a new
+   `site.on-demand-budget` measures every other JS and CSS file (210 KB; the ride chunk and
+   its worker are 174 KB). Every file is in exactly one of the two.
 2. **New dependencies.** Runtime: `three`, `earcut`, and `@mapbox/vector-tile` and `pbf`, which
    move from development to runtime dependencies (the ride worker decodes tiles with them;
    all three besides `three` were already installed for MapLibre). Development: `@types/three`,

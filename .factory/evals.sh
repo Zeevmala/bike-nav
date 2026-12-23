@@ -84,9 +84,50 @@ node "$E/record.mjs" --id data.osm-extract --status "$ex_status" --value "${ex_a
 node "$E/run-check.mjs" --id data.attribution -- bash -c \
   'grep -q "OpenStreetMap" README.md && grep -q "ODbL" README.md && grep -q "openstreetmap.org/copyright" src/lib/basemap.ts'
 
-# What a visitor downloads, gzip, JS and CSS (glyph PBFs and PMTiles load on demand).
-# Measured 370 KB on 2026-12-13; budget is that plus ~20%. Lower it as you trim.
-[ -d dist ] && node "$E/budget-check.mjs" --id site.bundle-budget --dir dist --ext .js,.css --max-kb 450
+# What a visitor downloads, gzip, JS and CSS (glyph PBFs and PMTiles load on demand), in two
+# budgets that together cover every JS and CSS file in dist/ (owner's decision, 2026-12-23):
+#   site.bundle-budget     the first load: the files dist/index.html itself names (the entry
+#                          script, its stylesheet and anything Vite preloads with them).
+#                          Measured 370 KB on 2026-12-13 and 374 KB on 2026-12-23; budget is the
+#                          first plus ~20%, unchanged. Lower it as you trim.
+#   site.on-demand-budget  everything else: chunks that load only when a feature opens. Today
+#                          that is the 3D ride (three.js) and its tile worker, 174 KB on
+#                          2026-12-23; budget is that plus ~20%.
+# A file moves between the two only by how the page loads it, never by its name, so a chunk
+# that starts loading up front counts against the first load again.
+if [ -d dist ]; then
+  rm -rf .factory-run/budget
+  mkdir -p .factory-run/budget/first-load .factory-run/budget/on-demand
+  node -e '
+    const fs = require("fs"), path = require("path");
+    const [dist, out] = process.argv.slice(1);
+    const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+    const first = new Set();
+    for (const m of html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/gi)) {
+      // References are absolute to the base path; the file is the part under dist/.
+      const rel = m[1].replace(/^[a-z]+:\/\/[^/]+/i, "").split("/").filter(Boolean);
+      for (let i = 0; i < rel.length; i++) {
+        const p = path.join(dist, ...rel.slice(i));
+        if (fs.existsSync(p) && fs.statSync(p).isFile()) { first.add(path.resolve(p)); break; }
+      }
+    }
+    const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+    let n = 0;
+    for (const f of walk(dist)) {
+      if (![".js", ".css"].includes(path.extname(f).toLowerCase())) continue;
+      const to = path.join(out, first.has(path.resolve(f)) ? "first-load" : "on-demand", `${n++}-${path.basename(f)}`);
+      fs.copyFileSync(f, to);
+    }
+  ' dist .factory-run/budget
+  node "$E/budget-check.mjs" --id site.bundle-budget --dir .factory-run/budget/first-load --ext .js,.css --max-kb 450
+  if [ -n "$(ls -A .factory-run/budget/on-demand)" ]; then
+    node "$E/budget-check.mjs" --id site.on-demand-budget --dir .factory-run/budget/on-demand --ext .js,.css --max-kb 210
+  else
+    node "$E/record.mjs" --id site.on-demand-budget --status pass --value 0 \
+      --threshold "<= 210 kB gzip" --evidence "no on-demand JS or CSS in dist"
+  fi
+fi
 
 # The page draws at phone and desktop size, with no console errors and no serious accessibility
 # violation. The local build uses Vite's default base (/); Pages rebuilds with --base=/bike-nav/.
