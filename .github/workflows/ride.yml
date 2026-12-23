@@ -1,0 +1,70 @@
+name: 3D ride
+
+# The 3D ride's own gate, kept out of CI on purpose: Pages deploys when the CI workflow is
+# green, so a failure here marks the pull request red without holding back a routing or
+# safety fix of the map (docs/designs/ride-3d.md, challenge 3).
+# Builds the ride scene tiles from the pinned extract, then rides them in headless Chromium.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ride:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Cache pipeline inputs (pinned OSM extract + water polygons, shared with CI)
+        uses: actions/cache@v4
+        with:
+          path: |
+            pipeline/.cache/*.osm.pbf
+            pipeline/.cache/sources
+          key: ride-inputs-${{ hashFiles('pipeline/build_ride.sh', 'pipeline/lib.sh', 'pipeline/osm-extract.env') }}
+          # The extract is re-verified against the pinned md5 by build_ride.sh anyway.
+          restore-keys: |
+            ride-inputs-
+            basemap-inputs-
+      - name: Build ride scene tiles (Planetiler custom schema → public/ride.pmtiles)
+        run: npm run build:ride
+      - name: Record ride tiles build
+        run: |
+          {
+            echo '### Ride scene tiles build'
+            echo '```'
+            cat pipeline/BUILD_INFO.ride
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install Chromium for the ride gate
+        run: npx playwright-core install --with-deps chromium
+      - name: 3D ride gate (street level, placement against the tileset, retry and failure paths)
+        env:
+          # The ride draws nothing from the basemap, so this job does not build one.
+          QA_RIDE_ALONE: '1'
+        run: npm run qa:ride
+      - name: Upload ride screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ride
+          path: |
+            scripts/qa/out/ride-overview.png
+            scripts/qa/out/ride.png
+            scripts/qa/out/ride-source.png
+          if-no-files-found: ignore
+      - name: Upload ride tiles BUILD_INFO
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-build-info
+          path: pipeline/BUILD_INFO.ride
+          if-no-files-found: ignore
