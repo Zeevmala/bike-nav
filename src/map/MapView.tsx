@@ -1,12 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
 import { PMTiles, Protocol } from 'pmtiles'
 import { buildBasemapStyle, glyphsUrl, resolveBasemap, resolveOverlay } from '../lib/basemap.ts'
 import { INFRA_CLASSES, INFRA_COLOR } from '../lib/explain.ts'
+import { legendRows, type BikeLayers } from '../lib/legend.ts'
 import { LAUNCH_REGION } from '../lib/region.ts'
 import { useRide } from '../state/ride.ts'
 import { useTrip } from '../state/trip.ts'
+import MapLegend from './MapLegend.tsx'
 
 // Basemap: our own Planetiler → PMTiles build (`pipeline/build_tiles.sh` → public/basemap.pmtiles)
 // with the bike-first style from src/lib/basemap.ts. `VITE_BASEMAP=openfreemap` is the dev
@@ -40,14 +42,17 @@ async function probeOverlay(url: string): Promise<boolean> {
   }
 }
 
-async function basemapStyle(): Promise<string | maplibregl.StyleSpecification> {
-  if (BASEMAP.kind === 'style') return BASEMAP.url
-  const overlayUrl = OVERLAY ? abs(OVERLAY) : null
-  return buildBasemapStyle({
+/** The style to load, and which bike layers it draws (what the legend has to explain). */
+async function basemapStyle(): Promise<{ style: string | maplibregl.StyleSpecification; bike: BikeLayers }> {
+  if (BASEMAP.kind === 'style') return { style: BASEMAP.url, bike: 'foreign' }
+  const probed = OVERLAY ? abs(OVERLAY) : null
+  const overlayUrl = probed && (await probeOverlay(probed)) ? probed : null
+  const style = buildBasemapStyle({
     pmtilesUrl: abs(BASEMAP.url),
     glyphs: glyphsUrl(window.location.origin, import.meta.env.BASE_URL),
-    overlayUrl: overlayUrl && (await probeOverlay(overlayUrl)) ? overlayUrl : null,
+    overlayUrl,
   })
+  return { style, bike: overlayUrl ? 'overlay' : 'basemap' }
 }
 
 // QA oracle for `npm run qa:smoke`: exposes the map and whether its `load` event fired.
@@ -69,14 +74,16 @@ if (maplibregl.getRTLTextPluginStatus() === 'unavailable') {
 
 export default function MapView() {
   const container = useRef<HTMLDivElement>(null)
+  const [bike, setBike] = useState<BikeLayers | null>(null)
 
   useEffect(() => {
     const el = container.current
     if (!el) return
     let cancelled = false
     let teardown = () => {}
-    void basemapStyle().then((style) => {
+    void basemapStyle().then(({ style, bike }) => {
       if (cancelled) return
+      setBike(bike)
       teardown = mountMap(el, style)
     })
     return () => {
@@ -85,7 +92,12 @@ export default function MapView() {
     }
   }, [])
 
-  return <div ref={container} style={{ position: 'absolute', inset: 0 }} aria-label="Map" />
+  return (
+    <>
+      <div ref={container} style={{ position: 'absolute', inset: 0 }} aria-label="Map" />
+      {bike && <MapLegend rows={legendRows(bike)} />}
+    </>
+  )
 }
 
 /** Create the map in `el`; returns its teardown. */
