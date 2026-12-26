@@ -15,6 +15,26 @@ body { font-family: system-ui, sans-serif; background: #f4f4f2; }
 .breakdown-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .breakdown-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 4px; vertical-align: -1px; }
 
+/* Map legend (src/map/MapLegend.tsx): the inline-end bottom corner, away from the map controls
+   and the attribution (inline-start side) and the trip panel (top). On a phone it sits above
+   the ride button's row; from 720px there is room beside it. */
+.map-legend {
+  position: absolute; z-index: 1; margin: 0; padding: 6px 10px; list-style: none;
+  inset-inline-end: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  bottom: calc(120px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 20px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 13px; line-height: 1.35; color: #24292f; background: #fff; border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.map-legend li { display: flex; align-items: center; gap: 8px; }
+.map-legend svg { flex: none; border-radius: 3px; }
+/* The page is right-to-left; the attribution is Latin text, so keep its © signs in reading order. */
+.maplibregl-ctrl-attrib-inner { direction: ltr; unicode-bidi: isolate; }
+@media (min-width: 720px) {
+  .map-legend { bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+
 /* 3D ride (src/ride/**). Sits above the map; mobile-first, one-thumb controls. */
 .ride-open {
   position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 2;

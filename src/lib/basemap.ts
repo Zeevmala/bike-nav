@@ -11,6 +11,7 @@ import type {
   LayerSpecification,
   StyleSpecification,
 } from 'maplibre-gl'
+import { OVERLAY_CLASSES, type OverlayClass } from './bikeTags.ts'
 import { INFRA_COLOR } from './explain.ts'
 import { OVERLAY_LAYER, OVERLAY_MIN_ZOOM } from './overlaySchema.ts'
 
@@ -319,12 +320,24 @@ export const BASEMAP_BIKE_LAYERS: readonly string[] = ['cycleway-halo', 'cyclewa
 /** +1 right of the OSM way direction, −1 left, 0 for `both` (drawn centred). */
 const SIDE_SIGN: ExpressionSpecification = ['match', ['get', 'side'], 'right', 1, 'left', -1, 0]
 
+/** Zoom stops of the overlay's width ramps (exponential between them, clamped outside). */
+export const OVERLAY_WIDTH_ZOOMS = [12, 18] as const
+
 /**
- * Per-class value: dedicated is the wider, stronger line; a painted lane is thinner; a path
- * shared with pedestrians sits between them (car-free, but slower than a dedicated path).
+ * How each overlay class is drawn: colour, and line / halo width in px at `OVERLAY_WIDTH_ZOOMS`.
+ * Dedicated is the wider, stronger line; a painted lane is thinner; a path shared with
+ * pedestrians sits between them (car-free, but slower than a dedicated path). The one table
+ * behind both the style below and the map legend (`legend.ts`), so they cannot drift apart.
  */
-const byClass = (dedicated: number, lane: number, sharedPath: number): ExpressionSpecification =>
-  ['match', ['get', 'class'], 'dedicated', dedicated, 'shared_path', sharedPath, lane]
+export const OVERLAY_LINE: Record<OverlayClass, { color: string; width: readonly [number, number]; halo: readonly [number, number] }> = {
+  dedicated: { color: INFRA_COLOR.dedicated, width: [1.25, 5], halo: [2.5, 9] },
+  lane: { color: INFRA_COLOR.lane, width: [1, 3.5], halo: [2, 6.5] },
+  shared_path: { color: INFRA_COLOR.shared_path, width: [1.1, 4.25], halo: [2.25, 7.5] },
+}
+
+/** Per-class value from `OVERLAY_LINE`; a class the table does not know falls back to `lane`. */
+const byClass = (pick: (c: OverlayClass) => number): ExpressionSpecification =>
+  ['match', ['get', 'class'], 'dedicated', pick('dedicated'), 'shared_path', pick('shared_path'), pick('lane')]
 
 /** Zoom ramp whose stop values are data expressions (zoom must stay the outer input). */
 const dataRamp = (...stops: (number | ExpressionSpecification)[]): ExpressionSpecification =>
@@ -340,14 +353,15 @@ export const OVERLAY_OFFSET: ExpressionSpecification = dataRamp(
   18, ['*', SIDE_SIGN, 8],
 )
 
-export const OVERLAY_COLOR: ExpressionSpecification = [
+export const OVERLAY_COLOR = [
   'match',
   ['get', 'class'],
-  'dedicated', INFRA_COLOR.dedicated,
-  'lane', INFRA_COLOR.lane,
-  'shared_path', INFRA_COLOR.shared_path,
+  ...OVERLAY_CLASSES.flatMap((c) => [c, OVERLAY_LINE[c].color]),
   INFRA_COLOR.unknown,
-]
+] as unknown as ExpressionSpecification
+
+const widthRamp = (key: 'width' | 'halo'): ExpressionSpecification =>
+  dataRamp(...OVERLAY_WIDTH_ZOOMS.flatMap((z, i) => [z, byClass((c) => OVERLAY_LINE[c][key][i])]))
 
 /** Halo + line for the `bike` layer of the overlay tileset. */
 export function overlayLayers(): LayerSpecification[] {
@@ -364,7 +378,7 @@ export function overlayLayers(): LayerSpecification[] {
       id: 'bike-halo',
       paint: {
         'line-color': PALETTE.cyclewayHalo,
-        'line-width': dataRamp(12, byClass(2.5, 2, 2.25), 18, byClass(9, 6.5, 7.5)),
+        'line-width': widthRamp('halo'),
         'line-offset': OVERLAY_OFFSET,
       },
     },
@@ -373,7 +387,7 @@ export function overlayLayers(): LayerSpecification[] {
       id: 'bike',
       paint: {
         'line-color': OVERLAY_COLOR,
-        'line-width': dataRamp(12, byClass(1.25, 1, 1.1), 18, byClass(5, 3.5, 4.25)),
+        'line-width': widthRamp('width'),
         'line-offset': OVERLAY_OFFSET,
       },
     },

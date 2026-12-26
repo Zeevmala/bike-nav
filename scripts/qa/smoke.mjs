@@ -11,6 +11,10 @@
 // checks by hit-testing that it is drawn offset to its tagged side of the way, and writes a
 // second screenshot (lane.png). The © OpenStreetMap attribution must be visible.
 //
+// The page must be right-to-left (`document.dir`), and the map legend must be on screen at
+// 1280×800 and at 390×844 (phone.png) with a row for every bike class drawn on the map, clear
+// of the map controls, the attribution, the trip panel and the ride button.
+//
 // Env:
 //   VITE_BASEMAP        'own' (default: public/basemap.pmtiles from pipeline/build_tiles.sh)
 //                       or 'openfreemap' (dev fallback)
@@ -29,6 +33,9 @@ const outDir = join(root, 'scripts', 'qa', 'out')
 const distDir = join(outDir, 'dist')
 const shot = join(outDir, 'smoke.png')
 const laneShot = join(outDir, 'lane.png')
+const phoneShot = join(outDir, 'phone.png')
+const DESKTOP = { width: 1280, height: 800 }
+const PHONE = { width: 390, height: 844 }
 const timeout = Number(process.env.QA_TIMEOUT_MS ?? 45000)
 const port = 4179
 
@@ -84,7 +91,7 @@ const fail = (msg) => {
   onFirstError()
 }
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const page = await browser.newPage({ viewport: DESKTOP })
   page.on('console', (msg) => {
     if (msg.type() === 'error') fail(`console: ${msg.text()}`)
   })
@@ -125,6 +132,15 @@ try {
     if (!attribution?.visible || !attribution.text.includes('© OpenStreetMap contributors')) {
       errors.push(`attribution: '© OpenStreetMap contributors' not visible (${JSON.stringify(attribution)})`)
     }
+    if (ownBasemap) {
+      await checkLegend(page, 'desktop')
+      await page.setViewportSize(PHONE)
+      await settle(page)
+      await checkLegend(page, 'phone')
+      await page.screenshot({ path: phoneShot })
+      await page.setViewportSize(DESKTOP)
+      await settle(page)
+    }
     if (overlayOn) {
       const n = await page.evaluate(
         () => window.__map.map.queryRenderedFeatures().filter((f) => f.source === 'bike-overlay').length,
@@ -146,6 +162,77 @@ try {
 } finally {
   await browser.close()
   await new Promise((resolve) => server.httpServer.close(resolve))
+}
+
+/** Wait for the map to finish drawing after a viewport change. */
+async function settle(page) {
+  await page.evaluate(() => window.__map.map.resize())
+  await page
+    .waitForFunction(() => window.__map.map.loaded() && window.__map.map.areTilesLoaded(), null, { timeout: 15000 })
+    .catch(() => errors.push('legend: tiles not loaded within 15 s after resizing'))
+}
+
+/**
+ * The page is right-to-left and the legend is visible, inside the viewport, readable, holds a
+ * row for every bike class the map has drawn, and covers none of the other map furniture.
+ */
+async function checkLegend(page, label) {
+  const r = await page.evaluate(() => {
+    const box = (el) => {
+      const b = el.getBoundingClientRect()
+      return { x: b.left, y: b.top, r: b.right, b: b.bottom }
+    }
+    const legend = document.querySelector('[data-testid=map-legend]')
+    if (!legend) return { dir: document.dir, legend: null }
+    const map = window.__map.map
+    const layers = ['bike', 'cycleway'].filter((id) => map.getLayer(id))
+    const drawn = [...new Set(map.queryRenderedFeatures({ layers }).map((f) => (f.layer.id === 'bike' ? f.properties.class : 'dedicated')))]
+    const others = ['.maplibregl-ctrl-top-right .maplibregl-ctrl', '.maplibregl-ctrl-attrib', '.trip-panel', '.ride-open']
+      .flatMap((sel) => [...document.querySelectorAll(sel)].map((el) => ({ sel, ...box(el) })))
+    // WCAG relative luminance of an `rgb(r, g, b)` computed colour.
+    const lum = (css) => {
+      const [red, green, blue] = css.match(/[\d.]+/g).slice(0, 3).map((v) => {
+        const c = Number(v) / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+    const cs = getComputedStyle(legend)
+    const [hi, lo] = [lum(cs.color), lum(cs.backgroundColor)].sort((a, b) => b - a)
+    return {
+      dir: document.dir,
+      legend: box(legend),
+      visible: legend.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      label: legend.getAttribute('aria-label'),
+      rows: [...legend.querySelectorAll('li')].map((li) => li.dataset.class),
+      hiddenSwatches: [...legend.querySelectorAll('svg')].every((el) => el.getAttribute('aria-hidden') === 'true'),
+      contrast: (hi + 0.05) / (lo + 0.05),
+      opaque: !/rgba\(.*,\s*0?\.\d+\)|transparent/.test(cs.backgroundColor),
+      drawn,
+      others,
+      vw: innerWidth,
+      vh: innerHeight,
+    }
+  })
+  const at = `legend (${label})`
+  const before = errors.length
+  if (r.dir !== 'rtl') errors.push(`document: dir is '${r.dir}', expected 'rtl'`)
+  if (!r.legend) {
+    errors.push(`${at}: no [data-testid=map-legend] on the page`)
+    return
+  }
+  const l = r.legend
+  if (!r.visible || l.r - l.x < 1 || l.b - l.y < 1) errors.push(`${at}: not visible`)
+  if (l.x < 0 || l.y < 0 || l.r > r.vw || l.b > r.vh) errors.push(`${at}: outside the ${r.vw}×${r.vh} viewport (${JSON.stringify(l)})`)
+  if (!r.label) errors.push(`${at}: the list has no aria-label`)
+  if (!r.hiddenSwatches) errors.push(`${at}: a swatch is not aria-hidden`)
+  if (!r.opaque || r.contrast < 4.5) errors.push(`${at}: text contrast ${r.contrast.toFixed(2)}:1 (opaque background: ${r.opaque}), need 4.5:1`)
+  for (const cls of r.drawn) if (!r.rows.includes(cls)) errors.push(`${at}: '${cls}' is drawn on the map but has no legend row`)
+  if (overlayOn && r.drawn.length === 0) errors.push(`${at}: no bike class rendered to compare the legend with`)
+  for (const o of r.others) {
+    if (l.x < o.r && o.x < l.r && l.y < o.b && o.y < l.b) errors.push(`${at}: overlaps ${o.sel}`)
+  }
+  if (errors.length === before) console.log(`qa:smoke ${at}: rtl, rows [${r.rows.join(', ')}] cover drawn [${r.drawn.join(', ')}], contrast ${r.contrast.toFixed(1)}:1, clear of ${r.others.length} other elements ✓`)
 }
 
 /**
