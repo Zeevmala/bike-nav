@@ -61,6 +61,33 @@ jobs:
           # build.sh edits change the key; reuse the previous extract + elevation, which
           # build.sh re-verifies against the pinned md5 anyway.
           restore-keys: routing-inputs-
+      # Geofabrik prunes old dated extracts (261118 returned 404 on 2026-12-28) and Actions
+      # evicts caches unused for 7 days, so a routing cache miss could not be rebuilt. CI and
+      # the ride workflow keep the same pinned file in their caches on every push; reuse it.
+      # Path list must match theirs exactly, or the cache version differs and nothing restores.
+      - name: Restore pinned extract from the basemap/ride cache
+        if: hashFiles('routing/data/*.osm.pbf') == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            pipeline/.cache/*.osm.pbf
+            pipeline/.cache/sources
+          key: basemap-inputs-${{ hashFiles('pipeline/build_tiles.sh', 'pipeline/lib.sh', 'pipeline/osm-extract.env') }}
+          restore-keys: |
+            basemap-inputs-
+            ride-inputs-
+      - name: Use the pipeline's extract for routing
+        if: hashFiles('routing/data/*.osm.pbf') == ''
+        run: |
+          # build.sh still checks the copy against the pinned md5 allowlist.
+          shopt -s nullglob
+          files=(pipeline/.cache/*.osm.pbf)
+          if (( ${#files[@]} )); then
+            mkdir -p routing/data
+            cp -v "${files[@]}" routing/data/
+          else
+            echo "No cached extract found; routing/build.sh will try Geofabrik."
+          fi
       - name: Build bicycle tiles
         run: routing/build.sh
       - name: Start Valhalla
