@@ -37,3 +37,6 @@ pipeline/BUILD_INFO
 pipeline/BUILD_INFO.overlay
 pipeline/BUILD_INFO.ride
 .factory-run/
+
+# Cloud Run image build context (staged from routing/data by routing/cloudrun/prepare.sh)
+routing/cloudrun/context/

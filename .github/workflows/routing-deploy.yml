@@ -1,0 +1,144 @@
+name: Deploy routing
+
+# Puts the bicycle router online for the preview link: builds the Valhalla graph from the
+# pinned extract, bakes graph + elevation + a hardened config into an image
+# (routing/cloudrun/), runs the routing smoke and the golden-route gate against that exact
+# image, then pushes it to Artifact Registry and deploys it to Cloud Run.
+# Needs the one-time setup in routing/cloudrun/setup-gcp.sh and its four repository
+# variables; until GCP_PROJECT_ID is set the deploy job is skipped and says so.
+# Authentication is keyless (Workload Identity Federation, main branch of this repo only).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'routing/**'
+      - 'pipeline/osm-extract.env'
+      - '.github/workflows/routing-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: routing-deploy
+  cancel-in-progress: false
+
+env:
+  SERVICE: bike-nav-routing
+  # Cost cap: at most this many instances ever run. 0 minimum = nothing billed while idle
+  # (the first request after a quiet spell waits for a cold start).
+  MAX_INSTANCES: '2'
+  MIN_INSTANCES: '0'
+
+jobs:
+  not-configured:
+    if: vars.GCP_PROJECT_ID == ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::notice::Routing deploy skipped. Run routing/cloudrun/setup-gcp.sh once and set GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER and GCP_DEPLOY_SA (docs/routing-hosting.md)."
+
+  deploy:
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment:
+      name: routing
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      REGION: ${{ vars.GCP_REGION || 'me-west1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache pinned OSM extract and elevation
+        uses: actions/cache@v4
+        with:
+          path: |
+            routing/data/*.osm.pbf
+            routing/data/elevation
+          key: routing-inputs-${{ hashFiles('routing/build.sh', 'pipeline/osm-extract.env') }}
+          restore-keys: routing-inputs-
+      # Same fallback as the Routing workflow (Geofabrik pruned the pinned dated extract):
+      # reuse the copy the basemap/ride builds keep cached. build.sh re-checks its md5.
+      - name: Restore pinned extract from the basemap/ride cache
+        if: hashFiles('routing/data/*.osm.pbf') == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            pipeline/.cache/*.osm.pbf
+            pipeline/.cache/sources
+          key: basemap-inputs-${{ hashFiles('pipeline/build_tiles.sh', 'pipeline/lib.sh', 'pipeline/osm-extract.env') }}
+          restore-keys: |
+            basemap-inputs-
+            ride-inputs-
+      - name: Use the pipeline's extract for routing
+        if: hashFiles('routing/data/*.osm.pbf') == ''
+        run: |
+          shopt -s nullglob
+          files=(pipeline/.cache/*.osm.pbf)
+          if (( ${#files[@]} )); then mkdir -p routing/data && cp -v "${files[@]}" routing/data/; fi
+      - name: Build bicycle tiles
+        run: routing/build.sh
+      - name: Stage image context (hardened config, tile extract, elevation)
+        run: routing/cloudrun/prepare.sh
+      - name: Build image
+        run: |
+          source <(grep -E '^VALHALLA_IMAGE=' routing/build.sh || true)
+          IMAGE="${REGION}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/bike-nav/routing:${GITHUB_SHA}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker build --build-arg "VALHALLA_IMAGE=${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}" \
+            -t "$IMAGE" routing/cloudrun/context
+          docker image ls "$IMAGE"
+      - name: Run the image locally
+        run: docker run -d --name candidate -p 8002:8002 "$IMAGE"
+      - name: Local checks on the image (smoke, CORS, explain endpoints, refused actions)
+        run: routing/cloudrun/check-live.sh http://localhost:8002
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Golden-route gate on the image that will ship
+        run: npm run verify:routes
+      - name: Image logs on failure
+        if: failure()
+        run: docker logs --tail 200 candidate || true
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Push image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker push "$IMAGE"
+      - id: deploy
+        name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" \
+            --service-account "bike-nav-routing@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --port 8002 --cpu 1 --memory 2Gi --concurrency 8 --timeout 30 \
+            --min-instances "$MIN_INSTANCES" --max-instances "$MAX_INSTANCES" \
+            --cpu-boost --execution-environment gen2 --allow-unauthenticated \
+            --labels "app=bike-nav,commit=${GITHUB_SHA:0:12}" --quiet
+          url="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Live checks on the deployed service
+        run: routing/cloudrun/check-live.sh "${{ steps.deploy.outputs.url }}"
+      - name: Golden-route gate on the live service
+        env:
+          VALHALLA_URL: ${{ steps.deploy.outputs.url }}
+        run: npm run verify:routes
+      - name: Record what was deployed
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          ROUTING_URL: ${{ vars.ROUTING_URL }}
+        run: |
+          {
+            echo '### Routing deployed'
+            echo "Service URL: $URL"
+            echo "Image: $IMAGE"
+            if [ "$ROUTING_URL" = "$URL" ]; then
+              echo 'ROUTING_URL already points here; the preview link routes with this graph.'
+            else
+              echo "ROUTING_URL is \`${ROUTING_URL:-unset}\`. Set it to the service URL above and re-run **Deploy preview link** so the shared link can route."
+            fi
+            echo '```'; cat routing/BUILD_INFO; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
