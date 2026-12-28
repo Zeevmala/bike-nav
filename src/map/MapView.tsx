@@ -5,6 +5,7 @@ import { PMTiles, Protocol } from 'pmtiles'
 import { buildBasemapStyle, glyphsUrl, resolveBasemap, resolveOverlay } from '../lib/basemap.ts'
 import { INFRA_CLASSES, INFRA_COLOR } from '../lib/explain.ts'
 import { LAUNCH_REGION } from '../lib/region.ts'
+import { useRide } from '../state/ride.ts'
 import { useTrip } from '../state/trip.ts'
 
 // Basemap: our own Planetiler → PMTiles build (`pipeline/build_tiles.sh` → public/basemap.pmtiles)
@@ -100,6 +101,11 @@ function mountMap(el: HTMLDivElement, style: string | maplibregl.StyleSpecificat
   map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true }), 'top-right')
   // A→B: taps set origin then destination; the trip store fetches the route.
   map.on('click', (e) => useTrip.getState().tap([e.lngLat.lng, e.lngLat.lat]))
+  // The 3D ride starts where the map is looking.
+  map.on('moveend', () => {
+    const c = map.getCenter()
+    useRide.getState().setMapCenter([c.lng, c.lat])
+  })
   const unbindTrip = bindTripLayers(map)
   if (QA_ORACLE) {
     const oracle = { map, loaded: false }

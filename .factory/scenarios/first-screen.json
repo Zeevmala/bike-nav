@@ -1,0 +1,22 @@
+{
+  "schema": "factory-drive/1",
+  "name": "first-screen",
+  "description": "On a phone the map loads over Tel Aviv-Yafo at zoom 13 with its zoom, compass and locate controls, and the trip panel asks for a starting point.",
+  "kind": "regression",
+  "viewport": "phone",
+  "seed": 1,
+  "clock": { "at": "2026-06-21T06:30:00Z", "mode": "fixed" },
+  "network": { "fixtures": { "https://basemap.fixture.test/style.json": "fixtures/basemap-style.json" } },
+  "steps": [
+    { "wait": ".maplibregl-canvas" },
+    { "until": { "map.loaded": true }, "timeout": 30000, "note": "MapLibre's load event (the QA oracle)" },
+    { "state": { "routing": true, "status": "idle", "origin": null, "destination": null, "route": null, "map.center": { "near": [34.7818, 32.0853], "within_m": 5 }, "map.zoom": 13 } },
+    { "expect": { "selector": "[data-testid=trip-summary]", "text": "^הקישו על המפה לבחירת נקודת מוצא$" } },
+    { "expect": { "selector": "[data-testid=routing-unavailable]", "count": 0 } },
+    { "expect": ".maplibregl-ctrl-zoom-in" },
+    { "expect": ".maplibregl-ctrl-zoom-out" },
+    { "expect": ".maplibregl-ctrl-compass" },
+    { "expect": ".maplibregl-ctrl-geolocate" },
+    { "screenshot": "map" }
+  ]
+}

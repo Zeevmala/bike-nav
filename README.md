@@ -7,6 +7,7 @@ route quality and on explaining *why* a route was chosen.
 - **Map:** MapLibre GL JS on our own Planetiler → PMTiles basemap with a bike-first style
   (OpenFreeMap only as a dev fallback)
 - **Routing:** self-hosted Valhalla with a tuned bicycle cost profile *(local stack: see below; profile in progress)*
+- **3D ride:** a street-level Tel Aviv to cycle through, built in the browser from the same OSM data (three.js, loaded on demand)
 
 ## Quick start
 
@@ -41,6 +42,36 @@ clipped to the launch bbox (`BASEMAP_BBOX` = `LAUNCH_REGION.bbox`, z0–14, name
   elsewhere (e.g. a CDN).
 - CI builds the basemap on every push/PR and runs the render smoke gate against it, which
   also requires the PMTiles source to have rendered features.
+
+## 3D ride
+
+Tap **רכיבה בתלת־ממד מכאן** on the map (or open `#ride=lng,lat`) to cycle through Tel Aviv at
+street level: handlebar view, street name, mini-map, bike infrastructure in the route
+explanation's own colours. With a planned route the button rides that route. Design and
+limits: [`docs/designs/ride-3d.md`](docs/designs/ride-3d.md).
+
+```bash
+npm run build:ride   # ride scene tiles → public/ride.pmtiles (docker; same pinned extract)
+npm run dev          # the ride button appears once the tiles are there
+npm run qa:ride      # headless ride gate: street level, streets where the data puts them, walls, retries
+```
+
+- **Controls:** arrows or WASD, space to brake, Esc for the map. On a phone: hold to pedal,
+  drag sideways to steer, the red button brakes.
+- **Data:** `pipeline/build_ride.sh` runs the Planetiler YAML schema `pipeline/ride-scene.yml`
+  on the pinned extract at z15 only (a tile is about 1 km wide here): buildings, ways, ground
+  areas and street furniture with their raw OSM tags, plus the sea from the OSM water
+  polygons. Output and `pipeline/BUILD_INFO.ride` are gitignored (ODbL-derived, rebuildable).
+- **Real metres:** geometry is built in a local Transverse Mercator frame, not in tile units
+  (Web Mercator is 18% too long at this latitude).
+- **What is a guess:** OSM has a height or a level count for about one building in ten in the
+  launch region, so most heights are assumed, and most trees are placed by rule. The
+  **מקור הנתונים** button tints each building by where its height came from and hides the
+  rule-placed trees. Terrain is flat; bridges and tunnels are not modelled.
+- **Phones:** not yet measured on one. Touch devices start without sun shadows and with half
+  the rule-placed trees, and the ride gives up more of both when frames run long.
+- A build made without `public/ride.pmtiles` has no ride button (`VITE_RIDE_URL` points at
+  tiles hosted elsewhere, `off` hides the ride).
 
 ## Local routing (Valhalla)
 

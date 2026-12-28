@@ -1,0 +1,47 @@
+{
+  "schema": "factory-drive/1",
+  "name": "plan-route",
+  "description": "Tap the map for a start, pan east with the keyboard, tap again for the end: the route comes back (Valhalla answered from fixtures) with its distance, riding time and why-this-route breakdown, and Clear starts over.",
+  "kind": "regression",
+  "viewport": "phone",
+  "seed": 2,
+  "clock": { "at": "2026-06-21T06:30:00Z", "mode": "fixed" },
+  "network": {
+    "fixtures": {
+      "https://basemap.fixture.test/style.json": "fixtures/basemap-style.json",
+      "https://valhalla.fixture.test/route*": "fixtures/valhalla-route.json",
+      "https://valhalla.fixture.test/trace_attributes": "fixtures/valhalla-trace-attributes.json",
+      "https://valhalla.fixture.test/height": "fixtures/valhalla-height.json"
+    }
+  },
+  "steps": [
+    { "wait": ".maplibregl-canvas" },
+    { "until": { "map.loaded": true }, "timeout": 30000 },
+    { "click": ".maplibregl-canvas", "note": "the map's centre" },
+    { "until": { "origin": { "near": [34.7818, 32.0853], "within_m": 30 }, "destination": null } },
+    { "expect": { "selector": "[data-testid=trip-summary]", "text": "^הקישו לבחירת יעד$" } },
+    { "press": [".maplibregl-canvas", "ArrowRight"] },
+    { "press": [".maplibregl-canvas", "ArrowRight"] },
+    { "until": { "map.center.0": { "gt": 34.79 }, "map.center.1": { "between": [32.08, 32.09] } }, "note": "two keyboard pan steps east" },
+    { "click": ".maplibregl-canvas" },
+    { "until": { "destination.0": { "gt": 34.79 }, "status": "ready", "explainStatus": "ready" } },
+    { "state": {
+      "route.points": 13,
+      "route.start": { "near": [34.7818, 32.0853], "within_m": 5 },
+      "route.end": { "near": [34.79902, 32.0859], "within_m": 5 },
+      "route.distanceKm": 1.624,
+      "route.durationS": 372,
+      "infra": { "dedicated": 30, "lane": 45, "quiet": 25 },
+      "segments": 3,
+      "error": null
+    } },
+    { "expect": { "selector": "[data-testid=trip-summary]", "text": "^1\\.6 ק״מ · 6 דק׳$" } },
+    { "expect": { "selector": "[data-testid=route-breakdown] .breakdown-legend li", "count": 3 } },
+    { "expect": { "selector": "[data-testid=route-breakdown] .breakdown-legend li", "text": "^שביל אופניים 30%$" } },
+    { "expect": { "selector": "[data-testid=route-breakdown] .trip-note", "text": "^100% סלול \\| טיפוס 11 מ׳ · שיפוע מרבי 1\\.3%$" } },
+    { "screenshot": "route" },
+    { "click": "role=button[name='נקה']" },
+    { "until": { "origin": null, "destination": null, "route": null, "status": "idle" } },
+    { "expect": { "selector": "[data-testid=trip-summary]", "text": "^הקישו על המפה לבחירת נקודת מוצא$" } }
+  ]
+}

@@ -1,0 +1,29 @@
+name: Factory
+
+# Thin caller. All logic lives in Zeevmala/factory; this file only wires this repo's
+# pull requests and secrets to its reviewer. Updating the v1 branch there updates every repo at once.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+jobs:
+  # Your own same-repo PRs. Fork PRs never get secrets and are skipped; drafts wait until marked ready.
+  review-pr:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write # the verdict as the `factory/review` commit status
+    uses: Zeevmala/factory/.github/workflows/review.yml@v1
+    with:
+      pr_number: ${{ github.event.pull_request.number }}
+      factory_ref: v1
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
