@@ -1,0 +1,366 @@
+{
+  "version": 1,
+  "note": "Head-to-head of bike-nav's routes against Google Maps bike directions (docs/benchmark-google.md). Coordinates are GeoJSON [lng, lat] and are the truth: enter them in Google as 'lat, lng'; the names are labels only. The first 12 trips are the golden-route cases. A trip's optional `google` object is a manual capture of Google's suggested bike route: capturedAt (YYYY-MM-DD), method (web-pins | screenshot | gpx), reportedKm and reportedMin as Google showed them, and via: the points along Google's line, in order, [lng, lat]. For internal evaluation only: never shown in the app or merged into OSM-derived data.",
+  "trips": [
+    {
+      "id": "habima-tau",
+      "why": "Centre to the university: long north-south commute across the Yarkon",
+      "from": {
+        "name": "Habima Square",
+        "lngLat": [
+          34.7799,
+          32.0727
+        ]
+      },
+      "to": {
+        "name": "Tel Aviv University",
+        "lngLat": [
+          34.8044,
+          32.1133
+        ]
+      }
+    },
+    {
+      "id": "habima-rothschild-herzl",
+      "why": "Short trip along the Rothschild Blvd bike path",
+      "from": {
+        "name": "Habima Square",
+        "lngLat": [
+          34.7799,
+          32.0727
+        ]
+      },
+      "to": {
+        "name": "Rothschild Blvd / Herzl St",
+        "lngLat": [
+          34.7712,
+          32.0631
+        ]
+      }
+    },
+    {
+      "id": "rabin-jaffa-clock",
+      "why": "City centre to Jaffa, through the busy south",
+      "from": {
+        "name": "Rabin Square",
+        "lngLat": [
+          34.7814,
+          32.0809
+        ]
+      },
+      "to": {
+        "name": "Jaffa Clock Tower",
+        "lngLat": [
+          34.7522,
+          32.055
+        ]
+      }
+    },
+    {
+      "id": "port-clore",
+      "why": "Beach promenade the whole way, the easy case",
+      "from": {
+        "name": "Tel Aviv Port (Namal)",
+        "lngLat": [
+          34.7735,
+          32.0972
+        ]
+      },
+      "to": {
+        "name": "Charles Clore Park",
+        "lngLat": [
+          34.7593,
+          32.0601
+        ]
+      }
+    },
+    {
+      "id": "azrieli-dizengoff-sq",
+      "why": "Office district to the centre, crosses Ibn Gabirol and Ayalon bridges",
+      "from": {
+        "name": "Azrieli Center",
+        "lngLat": [
+          34.792,
+          32.0745
+        ]
+      },
+      "to": {
+        "name": "Dizengoff Square",
+        "lngLat": [
+          34.7741,
+          32.0779
+        ]
+      }
+    },
+    {
+      "id": "savidor-port",
+      "why": "Train station to the port, along Arlozorov or the Yarkon",
+      "from": {
+        "name": "Tel Aviv Savidor Central station",
+        "lngLat": [
+          34.798,
+          32.0838
+        ]
+      },
+      "to": {
+        "name": "Tel Aviv Port (Namal)",
+        "lngLat": [
+          34.7735,
+          32.0972
+        ]
+      }
+    },
+    {
+      "id": "carmel-florentin",
+      "why": "Short, dense south-centre streets",
+      "from": {
+        "name": "Carmel Market",
+        "lngLat": [
+          34.7686,
+          32.068
+        ]
+      },
+      "to": {
+        "name": "Florentin (Levinsky St)",
+        "lngLat": [
+          34.768,
+          32.0575
+        ]
+      }
+    },
+    {
+      "id": "hahagana-neve-tzedek",
+      "why": "South-east station to Neve Tzedek, few bike paths",
+      "from": {
+        "name": "HaHagana station",
+        "lngLat": [
+          34.7867,
+          32.0539
+        ]
+      },
+      "to": {
+        "name": "Suzanne Dellal Centre (Neve Tzedek)",
+        "lngLat": [
+          34.766,
+          32.0605
+        ]
+      }
+    },
+    {
+      "id": "tel-baruch-dizengoff-center",
+      "why": "Far north to the centre, long trip",
+      "from": {
+        "name": "Tel Baruch Beach",
+        "lngLat": [
+          34.786,
+          32.124
+        ]
+      },
+      "to": {
+        "name": "Dizengoff Center",
+        "lngLat": [
+          34.7745,
+          32.0754
+        ]
+      }
+    },
+    {
+      "id": "jaffa-port-azrieli",
+      "why": "Jaffa to the office towers, long east-west",
+      "from": {
+        "name": "Jaffa Port",
+        "lngLat": [
+          34.7505,
+          32.054
+        ]
+      },
+      "to": {
+        "name": "Azrieli Center",
+        "lngLat": [
+          34.792,
+          32.0745
+        ]
+      }
+    },
+    {
+      "id": "bloomfield-habima",
+      "why": "Jaffa to the centre",
+      "from": {
+        "name": "Bloomfield Stadium",
+        "lngLat": [
+          34.7616,
+          32.0526
+        ]
+      },
+      "to": {
+        "name": "Habima Square",
+        "lngLat": [
+          34.7799,
+          32.0727
+        ]
+      }
+    },
+    {
+      "id": "medina-gordon",
+      "why": "North-centre to the beach, east-west",
+      "from": {
+        "name": "Kikar Hamedina",
+        "lngLat": [
+          34.788,
+          32.087
+        ]
+      },
+      "to": {
+        "name": "Gordon Beach",
+        "lngLat": [
+          34.768,
+          32.0835
+        ]
+      }
+    },
+    {
+      "id": "ramat-hahayal-azrieli",
+      "why": "Hi-tech park to the office towers, the classic east-side commute",
+      "from": {
+        "name": "Ramat HaHayal (Habarzel St)",
+        "lngLat": [
+          34.84,
+          32.11
+        ]
+      },
+      "to": {
+        "name": "Azrieli Center",
+        "lngLat": [
+          34.792,
+          32.0745
+        ]
+      }
+    },
+    {
+      "id": "bavli-sarona",
+      "why": "North-east to the centre, crosses Namir Rd",
+      "from": {
+        "name": "Bavli",
+        "lngLat": [
+          34.8,
+          32.095
+        ]
+      },
+      "to": {
+        "name": "Sarona",
+        "lngLat": [
+          34.7865,
+          32.0715
+        ]
+      }
+    },
+    {
+      "id": "cbs-dizengoff-center",
+      "why": "South to the centre through Neve Sha'anan",
+      "from": {
+        "name": "Central Bus Station",
+        "lngLat": [
+          34.7797,
+          32.0558
+        ]
+      },
+      "to": {
+        "name": "Dizengoff Center",
+        "lngLat": [
+          34.7745,
+          32.0754
+        ]
+      }
+    },
+    {
+      "id": "ajami-levinsky",
+      "why": "Jaffa to Florentin, Jerusalem Blvd or the back streets",
+      "from": {
+        "name": "Ajami (Jaffa)",
+        "lngLat": [
+          34.754,
+          32.0465
+        ]
+      },
+      "to": {
+        "name": "Levinsky Market",
+        "lngLat": [
+          34.772,
+          32.0595
+        ]
+      }
+    },
+    {
+      "id": "hatikva-museum",
+      "why": "South-east to the centre, crosses the Ayalon",
+      "from": {
+        "name": "Hatikva Market",
+        "lngLat": [
+          34.7933,
+          32.0563
+        ]
+      },
+      "to": {
+        "name": "Tel Aviv Museum of Art",
+        "lngLat": [
+          34.787,
+          32.0773
+        ]
+      }
+    },
+    {
+      "id": "afeka-old-north",
+      "why": "North-east to the Old North, crosses the Yarkon",
+      "from": {
+        "name": "Afeka",
+        "lngLat": [
+          34.8095,
+          32.117
+        ]
+      },
+      "to": {
+        "name": "Ben Yehuda / Arlozorov",
+        "lngLat": [
+          34.7745,
+          32.087
+        ]
+      }
+    },
+    {
+      "id": "arlozorov-hahagana",
+      "why": "North-south across the whole centre",
+      "from": {
+        "name": "Arlozorov / Ibn Gabirol",
+        "lngLat": [
+          34.782,
+          32.087
+        ]
+      },
+      "to": {
+        "name": "HaHagana station",
+        "lngLat": [
+          34.7867,
+          32.0539
+        ]
+      }
+    },
+    {
+      "id": "neve-tzedek-ramat-aviv",
+      "why": "South to far north, the long promenade-or-inland choice",
+      "from": {
+        "name": "Suzanne Dellal Centre (Neve Tzedek)",
+        "lngLat": [
+          34.766,
+          32.0605
+        ]
+      },
+      "to": {
+        "name": "Ramat Aviv Mall",
+        "lngLat": [
+          34.7975,
+          32.112
+        ]
+      }
+    }
+  ]
+}
