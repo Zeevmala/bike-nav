@@ -96,6 +96,8 @@ npm run verify:routes                              # golden-route gate (12 TLV O
   every edge carries grade; admin areas are built for country-specific access defaults.
 - **Provenance:** each build writes `routing/BUILD_INFO` (extract date, URL, md5, image,
   build time). `routing/data/` and `BUILD_INFO` are gitignored (ODbL-derived, rebuildable).
+- **Online:** the preview link routes through a Valhalla on Cloud Run; setup and design in
+  [docs/routing-hosting.md](docs/routing-hosting.md).
 - Needs docker, curl, md5sum and jq (on Windows: run from WSL or Git Bash). Costing is per
   request, so tuning the bike profile never needs a rebuild.
 - **Golden-route gate:** `specs/golden-routes.json` holds Tel Aviv O/D pairs with a length
