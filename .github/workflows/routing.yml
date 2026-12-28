@@ -11,6 +11,8 @@ on:
       - 'routing/**'
       - 'pipeline/osm-extract.env'
       - 'specs/golden-routes.json'
+      - 'specs/google-benchmark.json'
+      - 'src/lib/benchmark.ts'
       - 'scripts/routes/**'
       - 'src/lib/golden.ts'
       - 'src/lib/profile.ts'
@@ -30,6 +32,8 @@ on:
       - 'routing/**'
       - 'pipeline/osm-extract.env'
       - 'specs/golden-routes.json'
+      - 'specs/google-benchmark.json'
+      - 'src/lib/benchmark.ts'
       - 'scripts/routes/**'
       - 'src/lib/golden.ts'
       - 'src/lib/profile.ts'
@@ -79,6 +83,17 @@ jobs:
         with:
           name: golden-routes-report
           path: scripts/routes/out/report.json
+          if-no-files-found: ignore
+      - name: Head-to-head vs Google Maps (informational, never fails the job)
+        if: always()
+        continue-on-error: true
+        run: npm run bench:google
+      - name: Upload head-to-head report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-google-report
+          path: scripts/routes/out/benchmark-google.json
           if-no-files-found: ignore
       - run: npm ci
       - name: Build bike overlay (same pinned extract, reused from routing/data)

@@ -18,6 +18,7 @@
     "build:ride": "bash pipeline/build_ride.sh",
     "gen:overlay-schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/gen-schema.ts",
     "verify:routes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/verify-routes.ts",
+    "bench:google": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/routes/benchmark-google.ts",
     "verify:overlay": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/overlay/verify-overlay.ts"
   },
   "dependencies": {
