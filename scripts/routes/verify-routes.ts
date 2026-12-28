@@ -10,6 +10,8 @@
  * a case's own costingOptions win). The profile must also beat Valhalla's default bicycle
  * costing on the set (more distance on dedicated infrastructure, ≤ 10% extra distance);
  * PROFILE_SWEEP candidates are measured too and printed as tuning evidence.
+ * Ratchet: the profile's numbers must not fall below specs/route-baseline.json beyond noise
+ * (src/lib/ratchet.ts); an improvement prints the baseline to commit with the change.
  * Negative controls are deliberately bad requests the gate must catch. Cases with listed
  * knownFailures report XFAIL (quality findings only; legality violations always fail).
  *
@@ -47,9 +49,19 @@ import {
   type ProfileComparison,
   type ProfileRun,
 } from '../../src/lib/profile.ts'
+import { parseBaseline, ratchetVerdict } from '../../src/lib/ratchet.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const URL_BASE = process.env.VALHALLA_URL ?? 'http://localhost:8002'
+
+/** EXTRACT_DATE as the build scripts resolve it: environment first, then the shared pin. */
+function extractDate(): string {
+  if (process.env.EXTRACT_DATE) return process.env.EXTRACT_DATE
+  const env = readFileSync(resolve(root, 'pipeline/osm-extract.env'), 'utf8')
+  const m = /^EXTRACT_DATE="\$\{EXTRACT_DATE:-(\d{6})\}"/m.exec(env)
+  if (!m) throw new Error('pipeline/osm-extract.env: EXTRACT_DATE pin not found')
+  return m[1]
+}
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; json: Record<string, unknown> }> {
   const res = await fetch(`${URL_BASE}${path}`, {
@@ -229,6 +241,27 @@ async function main(): Promise<number> {
   for (const s of sweep) console.log(`    ${formatComparison(s.id, s.cmp)}  ${profileVerdict(s.cmp).ok ? 'ok' : 'x'}`)
   if (activeCmp.skipped.length) console.log(`  not comparable: ${activeCmp.skipped.join(', ')}`)
 
+  // Ratchet against the committed baseline (keep-or-discard signal for routing changes).
+  const baselineFile = resolve(root, 'specs/route-baseline.json')
+  const runUrl = process.env.GITHUB_RUN_ID
+    ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+    : `local ${URL_BASE}`
+  const ratchet = ratchetVerdict(parseBaseline(JSON.parse(readFileSync(baselineFile, 'utf8'))), activeCmp, {
+    profileId: ACTIVE_PROFILE.id,
+    extractDate: extractDate(),
+    source: `${new Date().toISOString().slice(0, 10)} ${runUrl}`,
+  })
+  const ratchetLine = {
+    regressed: `REGRESSED vs specs/route-baseline.json: ${ratchet.reasons.join('; ')}`,
+    held: 'held (within noise of specs/route-baseline.json)',
+    improved: `IMPROVED (${ratchet.reasons.join('; ')}): commit this as specs/route-baseline.json`,
+    'not-comparable': `not comparable (${ratchet.reasons.join('; ')}): re-record specs/route-baseline.json`,
+  }[ratchet.status]
+  console.log(`\nRatchet: ${ratchetLine}`)
+  if (ratchet.status === 'improved' || ratchet.status === 'not-comparable') {
+    console.log(JSON.stringify(ratchet.proposed, null, 2))
+  }
+
   const failed = rows.filter((r) => !r.pass)
   const outDir = resolve(root, 'scripts/routes/out')
   mkdirSync(outDir, { recursive: true })
@@ -240,6 +273,7 @@ async function main(): Promise<number> {
         at: new Date().toISOString(),
         rows,
         profile: { id: ACTIVE_PROFILE.id, options: active, comparison: activeCmp, verdict, baseline, runs: activeRuns, sweep },
+        ratchet,
       },
       null,
       2,
@@ -250,7 +284,8 @@ async function main(): Promise<number> {
     `\n${rows.length - failed.length}/${rows.length} passed${xfail ? ` (${xfail} as known findings)` : ''} (${set.cases.length} cases, ${set.negativeControls.length} negative controls)`,
   )
   if (!verdict.ok) console.log(`FAIL  cost profile ${ACTIVE_PROFILE.id}: ${verdict.reasons.join('; ')}`)
-  return failed.length || !verdict.ok ? 1 : 0
+  if (!ratchet.ok) console.log(`FAIL  ratchet: ${ratchet.reasons.join('; ')}`)
+  return failed.length || !verdict.ok || !ratchet.ok ? 1 : 0
 }
 
 main().then(

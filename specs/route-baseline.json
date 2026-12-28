@@ -1,0 +1,9 @@
+{
+  "profileId": "comfort-v0",
+  "extractDate": "261118",
+  "cases": 12,
+  "dedicatedPct": 60.0,
+  "bikeInfraPct": 60.0,
+  "km": 50.18,
+  "source": "Routing CI on PR 7 2026-12-02 (run 46966796705, main with shared_path merged), extract 261118"
+}

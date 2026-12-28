@@ -1,0 +1,73 @@
+name: Factory auto-merge
+
+# Merges a factory PR (head branch loop/auto, same repo) once EVERY check run on its head
+# commit has completed green: CI (verify + tile builds + render smoke), Judge guard, and
+# Routing when the PR touched routing (path-filtered, so it is only required when it ran).
+# Decided by Ze'ev 2026-11-26 (autoresearch's "advance the branch when the judge says
+# better"). Ticks themselves still never merge; this workflow does, after the judges.
+#
+# Runs from the default branch's copy of this file (workflow_run), so a PR cannot change
+# the rules it is merged by. Opt a PR out with the `no-automerge` label; drafts are skipped.
+# A merge made with GITHUB_TOKEN does not fire push workflows, so main's CI and Routing are
+# dispatched explicitly afterwards.
+on:
+  workflow_run:
+    workflows: [CI, Routing, Judge guard]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  actions: write
+
+concurrency:
+  group: factory-automerge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_branch == 'loop/auto' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Merge when every check on the head commit is green
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:loop/auto" --jq '.[0]')
+          [ -n "$pr" ] && [ "$pr" != "null" ] || { echo "no open loop/auto PR"; exit 0; }
+          num=$(jq -r .number <<<"$pr")
+          head=$(jq -r .head.sha <<<"$pr")
+          if [ "$head" != "$SHA" ]; then echo "PR #$num moved on to $head; a later run decides"; exit 0; fi
+          if [ "$(jq -r .draft <<<"$pr")" = true ]; then echo "PR #$num is a draft"; exit 0; fi
+          if jq -e '.labels | any(.name == "no-automerge")' <<<"$pr" >/dev/null; then echo "PR #$num opted out"; exit 0; fi
+          if [ "$(jq -r .base.ref <<<"$pr")" != main ]; then echo "PR #$num does not target main"; exit 0; fi
+
+          runs=$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '.check_runs[] | {name, status, conclusion}' | jq -s .)
+          echo "$runs" | jq -r '.[] | "  \(.name): \(.status)/\(.conclusion)"'
+          names=$(jq -r '[.[].name] | join(",")' <<<"$runs")
+          # The two always-on judges must have reported before anything merges.
+          for need in verify guard; do
+            jq -e --arg n "$need" 'any(.name == $n)' <<<"$runs" >/dev/null || { echo "waiting: no '$need' check yet ($names)"; exit 0; }
+          done
+          if jq -e 'any(.status != "completed")' <<<"$runs" >/dev/null; then echo "waiting: checks still running"; exit 0; fi
+          if jq -e 'any(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")' <<<"$runs" >/dev/null; then
+            echo "not merging PR #$num: a check is not green"; exit 0
+          fi
+
+          gh pr merge "$num" --repo "$REPO" --merge --match-head-commit "$SHA" \
+            --subject "Merge pull request #$num from loop/auto (factory auto-merge)"
+          echo "merged PR #$num at $SHA"
+          # GITHUB_TOKEN merges do not trigger push workflows; run main's gates explicitly.
+          gh workflow run ci.yml --repo "$REPO" --ref main
+          gh workflow run routing.yml --repo "$REPO" --ref main
+          {
+            echo "### Factory auto-merge"
+            echo "Merged PR #$num ($SHA) after: $names"
+          } >> "$GITHUB_STEP_SUMMARY"
